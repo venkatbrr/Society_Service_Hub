@@ -1,23 +1,54 @@
-import { Tabs } from 'expo-router';
 import React from 'react';
+import { Tabs } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 
-// The visible bottom bar is GlobalBottomNav, rendered once at the root layout
-// so it stays on screen outside this (tabs) group too (funds, mcn/*, services,
-// etc.). This Tabs navigator still owns routing between the five tab screens —
-// its own bar is just hidden.
-export default function TabLayout() {
+const ACTIVE_COLOR = '#0F6E56';
+const INACTIVE_COLOR = '#6B6F6D';
+
+export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarStyle: { display: 'none' },
+        tabBarActiveTintColor: ACTIVE_COLOR,
+        tabBarInactiveTintColor: INACTIVE_COLOR,
+        tabBarStyle: {
+          backgroundColor: '#FFFFFF',
+          borderTopColor: 'rgba(15,55,50,0.08)',
+          height: 60,
+        },
+        tabBarLabelStyle: {
+          fontFamily: 'PlusJakartaSans-Medium',
+          fontSize: 11,
+        },
       }}
     >
-      <Tabs.Screen name="index" />
-      <Tabs.Screen name="favorites" />
-      <Tabs.Screen name="network" />
-      <Tabs.Screen name="community" />
-      <Tabs.Screen name="profile" />
+      <Tabs.Screen
+        name="index"
+        options={{
+          title: 'Home',
+          tabBarIcon: ({ focused, color, size }) => (
+            <Ionicons
+              name={focused ? 'home' : 'home-outline'}
+              size={size}
+              color={color}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: 'Profile',
+          tabBarIcon: ({ focused, color, size }) => (
+            <Ionicons
+              name={focused ? 'person' : 'person-outline'}
+              size={size}
+              color={color}
+            />
+          ),
+        }}
+      />
     </Tabs>
   );
 }

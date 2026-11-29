@@ -1,339 +1,226 @@
-import { Lock01 } from '@untitledui/icons/Lock01';
-import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
+  View,
   Text,
   TextInput,
+  ScrollView,
   TouchableOpacity,
-  View,
+  StyleSheet,
+  ActivityIndicator,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import Toast from 'react-native-toast-message';
-import { FlatPicker } from '../../components/FlatPicker';
-import { HeaderBackButton } from '../../components/HeaderBackButton';
-import { Verandah } from '../../constants/Colors';
-import { VerandahLayout, VerandahRadius, VerandahSpace, VerandahType } from '../../constants/Verandah';
 import { useAuth } from '../../context/AuthContext';
-import { isValidIndianMobile, normalizeIndianMobile } from '../../lib/phone';
+import { Verandah } from '../../constants/Colors';
 import { supabase } from '../../lib/supabase';
 
 export default function EditProfileScreen() {
+  const { profile, isSeller, refreshProfile } = useAuth();
   const router = useRouter();
-  const { user, profile, communityId, blockLabel, refreshSession } = useAuth();
 
-  const [fullName, setFullName] = useState(profile?.full_name || user?.user_metadata?.full_name || '');
-  const [selectedFlatId, setSelectedFlatId] = useState<string | null>((profile as any)?.flat_id || null);
-  // Captured once on load — this is what decides whether the flat picker is
-  // still open, not the (possibly just-picked) selectedFlatId above. A
-  // resident who arrives with no flat set must still be able to pick one.
-  const [isFlatLocked, setIsFlatLocked] = useState(!!(profile as any)?.flat_id);
-  // No UI writes this anymore (profile photos were removed, see item 5), but
-  // the existing value — often a Google OAuth avatar — is still round-tripped
-  // on save so it isn't silently wiped.
-  const [avatarUrl] = useState<string | null>(profile?.avatar_url || user?.user_metadata?.avatar_url || null);
-  const [email, setEmail] = useState(user?.email || '');
-  // A saved contact number, nothing more — unverified, and deliberately not
-  // wired to phone login in either direction (sign-in resolves the account from
-  // the synthetic phone_91…@auth.wooru.in address, never from this column).
-  // Captured the first time a resident types it into a menu order, then
-  // reused to prefill every later order. This is the one place it can change.
-  const [phoneNumber, setPhoneNumber] = useState(profile?.phone_number || '');
-  const [loading, setLoading] = useState(false);
-
-  const colors = Verandah;
-
-  const [lockedFlatDisplay, setLockedFlatDisplay] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (profile) {
-      if (profile.full_name) setFullName(profile.full_name);
-      if (profile.phone_number) setPhoneNumber((prev) => prev || profile.phone_number || '');
-      if ((profile as any).flat_id) {
-        setSelectedFlatId((profile as any).flat_id);
-        setIsFlatLocked(true);
-      }
-    }
-  }, [profile]);
-
-  useEffect(() => {
-    const flatId = (profile as any)?.flat_id;
-    if (!isFlatLocked || !communityId || !flatId) return;
-
-    let cancelled = false;
-    (async () => {
-      const { data } = await supabase.rpc('list_community_flats', {
-        p_community_id: communityId,
-        p_block_id: (profile as any)?.block_id ?? null,
-      });
-      if (cancelled) return;
-      const match = ((data ?? []) as any[]).find((f) => f.id === flatId);
-      if (match) {
-        setLockedFlatDisplay(match.block_name ? `${match.block_name}-${match.flat_number}` : match.flat_number);
-      } else if (profile?.flat_number) {
-        setLockedFlatDisplay(profile.flat_number);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isFlatLocked, communityId, profile]);
+  const [fullName, setFullName] = useState(profile?.full_name ?? '');
+  const [phoneNumber, setPhoneNumber] = useState(profile?.phone_number ?? '');
+  const [address, setAddress] = useState(profile?.address ?? '');
+  const [shopName, setShopName] = useState(profile?.shop_name ?? '');
+  const [shopDescription, setShopDescription] = useState(profile?.shop_description ?? '');
+  const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
+    if (!profile?.id) return;
     if (!fullName.trim()) {
-      Toast.show({ type: 'error', text1: 'Name is required' });
+      Toast.show({ type: 'error', text1: 'Full name is required' });
       return;
     }
 
-    const trimmedPhone = phoneNumber.trim();
-    if (trimmedPhone && !isValidIndianMobile(trimmedPhone)) {
-      Toast.show({
-        type: 'error',
-        text1: 'Invalid mobile number',
-        text2: 'Enter a valid 10-digit Indian mobile number.',
-      });
-      return;
-    }
-
-    setLoading(true);
+    setSaving(true);
     try {
-      const metadataUpdates: any = {
+      const updates: Record<string, any> = {
         full_name: fullName.trim(),
-        avatar_url: avatarUrl,
+        phone_number: phoneNumber.trim() || null,
+        address: address.trim() || null,
       };
-
-      const authUpdates: any = {
-        data: metadataUpdates,
-      };
-
-      if (email.trim() && email.trim() !== user?.email) {
-        authUpdates.email = email.trim();
+      if (isSeller) {
+        updates.shop_name = shopName.trim() || null;
+        updates.shop_description = shopDescription.trim() || null;
       }
 
-      const { error: authError } = await supabase.auth.updateUser(authUpdates);
-      if (authError) throw authError;
-
-      // Update profiles table
-      const { error: profileError } = await supabase
+      const { error } = await supabase
         .from('profiles')
-        .update({
-          full_name: fullName.trim(),
-          avatar_url: avatarUrl,
-          phone_number: trimmedPhone ? normalizeIndianMobile(trimmedPhone) : null,
-        })
-        .eq('id', user?.id as string);
+        .update(updates)
+        .eq('id', profile.id);
 
-      if (profileError) throw profileError;
-
-      // Save flat if changed. Locked once set — see isFlatLocked above — so
-      // this only ever fires for a resident picking a flat for the first time.
-      if (!isFlatLocked && selectedFlatId !== ((profile as any)?.flat_id || null)) {
-        const { error: flatError } = await supabase.rpc('set_my_flat', {
-          p_flat_id: selectedFlatId,
-        });
-        if (flatError) throw flatError;
-      }
-
-      await refreshSession();
-
-      if (authUpdates.email) {
-        Toast.show({ type: 'success', text1: 'Check your new email to confirm the change', text2: 'Profile updated' });
-      } else {
-        Toast.show({ type: 'success', text1: 'Profile updated' });
-      }
-
+      if (error) throw error;
+      await refreshProfile();
+      Toast.show({ type: 'success', text1: 'Profile updated' });
       router.back();
-    } catch (error: any) {
-      Toast.show({ type: 'error', text1: 'Update failed', text2: error.message });
+    } catch (err: any) {
+      Toast.show({ type: 'error', text1: err?.message || 'Failed to update profile' });
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={{ flex: 1, backgroundColor: colors.paper }}
-    >
+    <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <HeaderBackButton onPress={() => router.back()} />
-        <Text style={styles.title}>Edit Profile</Text>
-        <View style={{ width: 40 }} />
-      </View>
-
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Full Name</Text>
-          <TextInput
-            style={styles.input}
-            value={fullName}
-            onChangeText={setFullName}
-            placeholder="Your full name"
-            placeholderTextColor={colors.textTertiary}
-            autoCapitalize="words"
-          />
-        </View>
-
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Mobile Number</Text>
-          <TextInput
-            style={styles.input}
-            value={phoneNumber}
-            onChangeText={setPhoneNumber}
-            placeholder="10-digit mobile number"
-            placeholderTextColor={colors.textTertiary}
-            keyboardType="phone-pad"
-            maxLength={10}
-          />
-          <Text style={styles.helpText}>
-            Used to prefill your contact number when you order from a menu.
-          </Text>
-        </View>
-
-        {communityId && (
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>{blockLabel} / Flat Number</Text>
-            {isFlatLocked ? (
-              <>
-                <View style={styles.lockedFlatRow}>
-                  <Text style={styles.lockedFlatText}>{lockedFlatDisplay ?? profile?.flat_number ?? '—'}</Text>
-                  <Lock01 size={16} color={colors.textTertiary} aria-hidden={true} />
-                </View>
-                <Text style={styles.helpText}>
-                  To change your {blockLabel.toLowerCase()} or flat, ask your president to update it.
-                </Text>
-              </>
-            ) : (
-              <FlatPicker
-                communityId={communityId}
-                value={selectedFlatId}
-                onChange={(flatId) => setSelectedFlatId(flatId)}
-                blockLabel={blockLabel}
-                allowClear={true}
-                required={false}
-                disabled={loading}
-              />
-            )}
-          </View>
-        )}
-
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Email Address</Text>
-          <TextInput
-            style={styles.input}
-            value={email}
-            onChangeText={setEmail}
-            placeholder="Your email address"
-            placeholderTextColor={colors.textTertiary}
-            keyboardType="email-address"
-            autoCapitalize="none"
-          />
-          <Text style={styles.helpText}>
-            If you change your email, you will need to verify the new address before the change takes effect.
-          </Text>
-        </View>
-      </ScrollView>
-
-      <View style={styles.footer}>
-        <TouchableOpacity style={styles.saveBtn} onPress={handleSave} disabled={loading} activeOpacity={0.85}>
-          {loading ? (
-            <ActivityIndicator color={Verandah.primaryFg} size="small" />
+        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <Ionicons name="arrow-back" size={22} color={Verandah.textInk} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Edit Profile</Text>
+        <TouchableOpacity onPress={handleSave} disabled={saving}>
+          {saving ? (
+            <ActivityIndicator size="small" color={Verandah.accent} />
           ) : (
-            <Text style={styles.saveBtnText}>Save Changes</Text>
+            <Text style={styles.saveText}>Save</Text>
           )}
         </TouchableOpacity>
       </View>
-    </KeyboardAvoidingView>
+
+      <ScrollView contentContainerStyle={styles.form}>
+        <Text style={styles.label}>Full Name</Text>
+        <TextInput
+          style={styles.input}
+          value={fullName}
+          onChangeText={setFullName}
+          placeholder="Your full name"
+          placeholderTextColor={Verandah.textSubtle}
+        />
+
+        <Text style={styles.label}>Phone Number</Text>
+        <TextInput
+          style={styles.input}
+          value={phoneNumber}
+          onChangeText={setPhoneNumber}
+          placeholder="e.g. 9876543210"
+          placeholderTextColor={Verandah.textSubtle}
+          keyboardType="phone-pad"
+        />
+
+        <Text style={styles.label}>Delivery / Pickup Address</Text>
+        <TextInput
+          style={[styles.input, styles.multiline]}
+          value={address}
+          onChangeText={setAddress}
+          placeholder="Flat / House no, Building, Street..."
+          placeholderTextColor={Verandah.textSubtle}
+          multiline
+          numberOfLines={3}
+        />
+
+        {isSeller && (
+          <>
+            <View style={styles.divider} />
+            <Text style={styles.sectionTitle}>Seller Shop Details</Text>
+
+            <Text style={styles.label}>Shop / Kitchen Name</Text>
+            <TextInput
+              style={styles.input}
+              value={shopName}
+              onChangeText={setShopName}
+              placeholder="e.g. Grandma's Kitchen"
+              placeholderTextColor={Verandah.textSubtle}
+            />
+
+            <Text style={styles.label}>Shop Description</Text>
+            <TextInput
+              style={[styles.input, styles.multiline]}
+              value={shopDescription}
+              onChangeText={setShopDescription}
+              placeholder="Tell buyers what you specialize in..."
+              placeholderTextColor={Verandah.textSubtle}
+              multiline
+              numberOfLines={3}
+            />
+          </>
+        )}
+
+        <TouchableOpacity
+          style={[styles.saveBtn, saving && { opacity: 0.6 }]}
+          onPress={handleSave}
+          disabled={saving}
+        >
+          <Text style={styles.saveBtnText}>{saving ? 'Saving...' : 'Save Changes'}</Text>
+        </TouchableOpacity>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Verandah.surface,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: VerandahLayout.screenPaddingTop,
-    paddingBottom: 14,
-    backgroundColor: Verandah.paper,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: Verandah.border,
   },
-  title: {
-    fontFamily: VerandahType.serifFamily,
-    fontSize: 24,
-    lineHeight: 28,
-    fontWeight: '400',
-    color: Verandah.textPrimary,
+  backBtn: {
+    padding: 4,
   },
-  content: {
+  headerTitle: {
+    fontFamily: 'PlusJakartaSans-SemiBold',
+    fontSize: 17,
+    color: Verandah.textInk,
+  },
+  saveText: {
+    fontFamily: 'PlusJakartaSans-SemiBold',
+    fontSize: 15,
+    color: Verandah.accent,
+  },
+  form: {
     padding: 20,
-    gap: 16,
     paddingBottom: 40,
   },
-  inputGroup: {
-    gap: 6,
-  },
   label: {
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-    color: Verandah.textTertiary,
-    fontFamily: VerandahType.sansFamily,
+    fontFamily: 'PlusJakartaSans-Medium',
+    fontSize: 13,
+    color: Verandah.textSecondary,
+    marginBottom: 6,
+    marginTop: 14,
   },
   input: {
-    borderWidth: 0.5,
-    borderColor: Verandah.borderHair,
-    borderRadius: VerandahRadius.search,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    fontFamily: VerandahType.sansFamily,
-    color: Verandah.textPrimary,
     backgroundColor: Verandah.card,
-    ...Verandah.shadowCard,
-  },
-  helpText: {
-    fontSize: 12,
-    color: Verandah.textTertiary,
-    lineHeight: 16,
-    fontFamily: VerandahType.sansFamily,
-  },
-  lockedFlatRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 0.5,
-    borderColor: Verandah.borderHair,
-    borderRadius: VerandahRadius.search,
+    borderWidth: 1,
+    borderColor: Verandah.border,
+    borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    backgroundColor: Verandah.cardMuted,
-  },
-  lockedFlatText: {
+    fontFamily: 'PlusJakartaSans-Regular',
     fontSize: 15,
-    fontFamily: VerandahType.sansFamily,
-    color: Verandah.textSecondary,
+    color: Verandah.textInk,
   },
-  footer: {
-    padding: 20,
-    borderTopWidth: 0.5,
-    borderTopColor: Verandah.borderHair,
-    backgroundColor: Verandah.paper,
+  multiline: {
+    minHeight: 84,
+    textAlignVertical: 'top',
+  },
+  divider: {
+    height: 1,
+    backgroundColor: Verandah.border,
+    marginVertical: 22,
+  },
+  sectionTitle: {
+    fontFamily: 'PlusJakartaSans-Bold',
+    fontSize: 16,
+    color: Verandah.textInk,
   },
   saveBtn: {
     backgroundColor: Verandah.primary,
-    paddingVertical: 14,
-    borderRadius: VerandahRadius.button,
+    borderRadius: 12,
+    paddingVertical: 15,
     alignItems: 'center',
+    marginTop: 28,
   },
   saveBtnText: {
-    color: Verandah.primaryFg,
+    fontFamily: 'PlusJakartaSans-SemiBold',
     fontSize: 15,
-    fontWeight: '600',
-    fontFamily: VerandahType.sansFamily,
+    color: Verandah.primaryFg,
   },
 });
