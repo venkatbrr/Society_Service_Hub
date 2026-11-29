@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Wooru — Homemade Food from Trusted Neighbourhood Kitchens</title>
   <meta name="description" content="Order fresh, homemade meals from verified home chefs in your neighbourhood. Zero middlemen, Cash on Delivery." />
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#0F3732" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Wooru" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-180.png" />
   <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -189,7 +195,7 @@
         <span class="brand-name">Wooru</span>
       </a>
       <div class="nav-actions">
-        <a href="/admin" class="btn btn-ghost">Admin</a>
+        <button id="install-app-btn" type="button" class="btn btn-ghost" style="border:1px solid rgba(15,55,50,0.12);font-family:inherit;">Install App</button>
         <a href="/login" class="btn btn-primary">Sign In</a>
       </div>
     </div>
@@ -255,9 +261,51 @@
       <div class="footer-links">
         <a href="/privacy">Privacy</a>
         <a href="/terms">Terms</a>
-        <a href="/admin">Admin Console</a>
       </div>
     </div>
   </footer>
+
+  <script>
+    (function () {
+      var deferredPrompt = null;
+      var installBtn = document.getElementById('install-app-btn');
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/service-worker.js').catch(function () {});
+      }
+
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        deferredPrompt = e;
+        if (installBtn) {
+          installBtn.style.background = '#E1F5EE';
+          installBtn.style.color = '#0F6E56';
+          installBtn.style.borderColor = 'rgba(15,110,86,0.3)';
+        }
+      });
+
+      window.addEventListener('appinstalled', function () {
+        deferredPrompt = null;
+        if (installBtn) installBtn.textContent = 'App Installed ✓';
+      });
+
+      if (installBtn) {
+        installBtn.addEventListener('click', async function () {
+          if (deferredPrompt) {
+            deferredPrompt.prompt();
+            await deferredPrompt.userChoice;
+            deferredPrompt = null;
+            return;
+          }
+          var isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+          if (isIos) {
+            alert('To install Wooru on iPhone/iPad: tap the Share button in Safari, then choose "Add to Home Screen".');
+          } else {
+            alert('To install Wooru: click the Install icon in your browser address bar or browser menu ("Install Wooru").');
+          }
+        });
+      }
+    })();
+  </script>
 </body>
 </html>
