@@ -46,9 +46,9 @@ const AuthContext = createContext<AuthContextType>({
   profile: null,
   isSeller: false,
   isLoading: true,
-  refreshProfile: async () => {},
-  setSellerMode: async () => {},
-  signOut: async () => {},
+  refreshProfile: async () => { },
+  setSellerMode: async () => { },
+  signOut: async () => { },
 });
 
 export const useAuth = () => useContext(AuthContext);
@@ -141,13 +141,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       }
       data = fallback.data
         ? ({
-            ...(fallback.data as any),
-            is_seller: false,
-            shop_name: null,
-            shop_description: null,
-            shop_image_url: null,
-            address: null,
-          } as any)
+          ...(fallback.data as any),
+          is_seller: false,
+          shop_name: null,
+          shop_description: null,
+          shop_image_url: null,
+          address: null,
+        } as any)
         : null;
       error = null;
     }

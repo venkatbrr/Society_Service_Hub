@@ -62,6 +62,14 @@ export default function OrderDetailScreen() {
     })();
   }, [id]);
 
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/orders');
+    }
+  };
+
   if (loading) {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
@@ -76,7 +84,7 @@ export default function OrderDetailScreen() {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
             <Ionicons name="arrow-back" size={22} color={Verandah.textInk} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Order Details</Text>
@@ -95,7 +103,7 @@ export default function OrderDetailScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={22} color={Verandah.textInk} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Order #{order.id.slice(-6).toUpperCase()}</Text>
