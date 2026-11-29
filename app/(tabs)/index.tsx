@@ -2,13 +2,13 @@ import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
-  FlatList,
   ScrollView,
   RefreshControl,
   TextInput,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,6 +18,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Verandah } from '../../constants/Colors';
 import { supabase } from '../../lib/supabase';
 import { getCart } from '../../lib/cart';
+import { DEMO_FOOD_ITEMS, FoodItemDisplay } from '../../lib/demoFood';
 import FoodCard from '../../components/FoodCard';
 import CategoryChips from '../../components/CategoryChips';
 import MenuItemRow from '../../components/MenuItemRow';
@@ -25,19 +26,6 @@ import OrderCard from '../../components/OrderCard';
 import EmptyState from '../../components/EmptyState';
 
 const CATEGORIES = ['All', 'Meals', 'Snacks', 'Drinks', 'Desserts', 'Other'];
-
-type FoodFeedItem = {
-  id: string;
-  name: string;
-  description: string | null;
-  price: number;
-  image_url: string | null;
-  category: string;
-  is_veg: boolean;
-  is_available: boolean;
-  seller_id: string;
-  seller_name: string;
-};
 
 type SellerOrderItem = {
   id: string;
@@ -51,15 +39,20 @@ type SellerOrderItem = {
 export default function HomeScreen() {
   const { profile, isSeller } = useAuth();
   const router = useRouter();
+  const { width } = useWindowDimensions();
+
+  const numColumns = width >= 960 ? 3 : width >= 620 ? 2 : 1;
 
   // Buyer state
-  const [feedItems, setFeedItems] = useState<FoodFeedItem[]>([]);
+  const [feedItems, setFeedItems] = useState<FoodItemDisplay[]>([]);
+  const [usingDemoData, setUsingDemoData] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [vegOnly, setVegOnly] = useState(false);
   const [cartCount, setCartCount] = useState(0);
 
   // Seller state
-  const [myItems, setMyItems] = useState<FoodFeedItem[]>([]);
+  const [myItems, setMyItems] = useState<FoodItemDisplay[]>([]);
   const [incomingOrders, setIncomingOrders] = useState<SellerOrderItem[]>([]);
 
   const [loading, setLoading] = useState(true);
@@ -76,9 +69,16 @@ export default function HomeScreen() {
         getCart(),
       ]);
 
-      if (error) throw error;
+      const totalCartItems = cart?.items.reduce((sum, i) => sum + i.quantity, 0) ?? 0;
+      setCartCount(totalCartItems);
 
-      const mapped: FoodFeedItem[] = (data ?? []).map((row: any) => ({
+      if (error || !data || data.length === 0) {
+        setFeedItems(DEMO_FOOD_ITEMS);
+        setUsingDemoData(true);
+        return;
+      }
+
+      const mapped: FoodItemDisplay[] = data.map((row: any) => ({
         id: row.id,
         name: row.name,
         description: row.description,
@@ -92,10 +92,10 @@ export default function HomeScreen() {
       }));
 
       setFeedItems(mapped);
-      const totalCartItems = cart?.items.reduce((sum, i) => sum + i.quantity, 0) ?? 0;
-      setCartCount(totalCartItems);
-    } catch (err: any) {
-      console.error('Error loading food feed:', err?.message);
+      setUsingDemoData(false);
+    } catch {
+      setFeedItems(DEMO_FOOD_ITEMS);
+      setUsingDemoData(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -105,24 +105,20 @@ export default function HomeScreen() {
   const fetchSellerDashboard = useCallback(async () => {
     if (!profile?.id) return;
     try {
-      const [{ data: itemsData, error: itemsErr }, { data: ordersData, error: ordersErr }] =
-        await Promise.all([
-          supabase
-            .from('food_items')
-            .select('*')
-            .eq('seller_id', profile.id)
-            .order('created_at', { ascending: false }),
-          supabase
-            .from('orders')
-            .select('*, profiles!buyer_id(full_name), order_items(id)')
-            .eq('seller_id', profile.id)
-            .not('status', 'in', '("delivered","cancelled")')
-            .order('created_at', { ascending: false })
-            .limit(10),
-        ]);
-
-      if (itemsErr) throw itemsErr;
-      if (ordersErr) throw ordersErr;
+      const [{ data: itemsData }, { data: ordersData }] = await Promise.all([
+        supabase
+          .from('food_items')
+          .select('*')
+          .eq('seller_id', profile.id)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('orders')
+          .select('*, profiles!buyer_id(full_name), order_items(id)')
+          .eq('seller_id', profile.id)
+          .not('status', 'in', '("delivered","cancelled")')
+          .order('created_at', { ascending: false })
+          .limit(10),
+      ]);
 
       setMyItems(
         (itemsData ?? []).map((row: any) => ({
@@ -176,7 +172,7 @@ export default function HomeScreen() {
     }
   }, [isSeller, fetchBuyerFeed, fetchSellerDashboard]);
 
-  const handleToggleAvailability = async (item: FoodFeedItem) => {
+  const handleToggleAvailability = async (item: FoodItemDisplay) => {
     const nextVal = !item.is_available;
     setMyItems((prev) =>
       prev.map((i) => (i.id === item.id ? { ...i, is_available: nextVal } : i))
@@ -194,7 +190,6 @@ export default function HomeScreen() {
     }
   };
 
-  // Filtered feed for buyer
   const filteredFeed = feedItems.filter((item) => {
     const matchesSearch =
       !searchQuery.trim() ||
@@ -203,7 +198,8 @@ export default function HomeScreen() {
     const matchesCategory =
       selectedCategory === 'All' ||
       item.category.toLowerCase() === selectedCategory.toLowerCase();
-    return matchesSearch && matchesCategory;
+    const matchesVeg = !vegOnly || item.is_veg;
+    return matchesSearch && matchesCategory && matchesVeg;
   });
 
   if (loading) {
@@ -224,91 +220,91 @@ export default function HomeScreen() {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
         <ScrollView
-          contentContainerStyle={styles.sellerScroll}
+          contentContainerStyle={styles.scrollOuter}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
-          {/* Header */}
-          <View style={styles.headerRow}>
-            <View>
-              <Text style={styles.brandTitle}>My Shop</Text>
-              <Text style={styles.shopSub}>
-                {profile?.shop_name || profile?.full_name || 'Seller Dashboard'}
-              </Text>
+          <View style={styles.innerContainer}>
+            <View style={styles.headerRow}>
+              <View>
+                <Text style={styles.brandTitle}>My Shop</Text>
+                <Text style={styles.shopSub}>
+                  {profile?.shop_name || profile?.full_name || 'Seller Dashboard'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.addBtn}
+                onPress={() => router.push('/seller/add-item')}
+              >
+                <Ionicons name="add" size={18} color={Verandah.primaryFg} />
+                <Text style={styles.addBtnText}>Add Item</Text>
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity
-              style={styles.addBtn}
-              onPress={() => router.push('/seller/add-item')}
-            >
-              <Ionicons name="add" size={18} color={Verandah.primaryFg} />
-              <Text style={styles.addBtnText}>Add Item</Text>
-            </TouchableOpacity>
-          </View>
 
-          {/* Stats Row */}
-          <View style={styles.statsRow}>
-            <View style={styles.statCard}>
-              <Text style={styles.statValue}>{myItems.length}</Text>
-              <Text style={styles.statLabel}>Total Items</Text>
+            <View style={styles.statsRow}>
+              <View style={styles.statCard}>
+                <Text style={styles.statValue}>{myItems.length}</Text>
+                <Text style={styles.statLabel}>Total Items</Text>
+              </View>
+              <View style={styles.statCard}>
+                <Text style={[styles.statValue, { color: Verandah.accent }]}>{activeCount}</Text>
+                <Text style={styles.statLabel}>Available</Text>
+              </View>
+              <View style={styles.statCard}>
+                <Text style={[styles.statValue, { color: Verandah.goldInk }]}>
+                  {incomingOrders.length}
+                </Text>
+                <Text style={styles.statLabel}>Active Orders</Text>
+              </View>
             </View>
-            <View style={styles.statCard}>
-              <Text style={[styles.statValue, { color: Verandah.accent }]}>{activeCount}</Text>
-              <Text style={styles.statLabel}>Available</Text>
-            </View>
-            <View style={styles.statCard}>
-              <Text style={[styles.statValue, { color: Verandah.goldInk }]}>
-                {incomingOrders.length}
-              </Text>
-              <Text style={styles.statLabel}>Active Orders</Text>
-            </View>
-          </View>
 
-          {/* Incoming Orders */}
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Incoming Orders</Text>
-            <TouchableOpacity onPress={() => router.push('/seller/orders')}>
-              <Text style={styles.seeAll}>See All</Text>
-            </TouchableOpacity>
-          </View>
-
-          {incomingOrders.length === 0 ? (
-            <View style={styles.emptyCard}>
-              <Text style={styles.emptyCardText}>No active orders right now.</Text>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Incoming Orders</Text>
+              <TouchableOpacity onPress={() => router.push('/seller/orders')}>
+                <Text style={styles.seeAll}>See All</Text>
+              </TouchableOpacity>
             </View>
-          ) : (
-            incomingOrders.map((order) => (
-              <OrderCard
-                key={order.id}
-                order={order}
-                isSeller
-                onPress={() => router.push(`/seller/order/${order.id}`)}
+
+            {incomingOrders.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Text style={styles.emptyCardText}>No active orders right now.</Text>
+              </View>
+            ) : (
+              <View style={{ gap: 10 }}>
+                {incomingOrders.map((order) => (
+                  <OrderCard
+                    key={order.id}
+                    order={order}
+                    isSeller
+                    onPress={() => router.push(`/seller/order/${order.id}`)}
+                  />
+                ))}
+              </View>
+            )}
+
+            <View style={[styles.sectionHeader, { marginTop: 28 }]}>
+              <Text style={styles.sectionTitle}>My Menu</Text>
+              <TouchableOpacity onPress={() => router.push('/seller/menu')}>
+                <Text style={styles.seeAll}>Manage</Text>
+              </TouchableOpacity>
+            </View>
+
+            {myItems.length === 0 ? (
+              <EmptyState
+                icon="🍳"
+                title="Your menu is empty"
+                subtitle="Tap 'Add Item' above to list your first dish."
               />
-            ))
-          )}
-
-          {/* My Menu */}
-          <View style={[styles.sectionHeader, { marginTop: 24 }]}>
-            <Text style={styles.sectionTitle}>My Menu</Text>
-            <TouchableOpacity onPress={() => router.push('/seller/menu')}>
-              <Text style={styles.seeAll}>Manage</Text>
-            </TouchableOpacity>
+            ) : (
+              myItems.map((item) => (
+                <MenuItemRow
+                  key={item.id}
+                  item={item}
+                  onEdit={() => router.push(`/seller/edit-item/${item.id}`)}
+                  onToggleAvailability={() => handleToggleAvailability(item)}
+                />
+              ))
+            )}
           </View>
-
-          {myItems.length === 0 ? (
-            <EmptyState
-              icon="🍳"
-              title="Your menu is empty"
-              subtitle="Tap 'Add Item' above to list your first dish."
-            />
-          ) : (
-            myItems.map((item) => (
-              <MenuItemRow
-                key={item.id}
-                item={item}
-                onEdit={() => router.push(`/seller/edit-item/${item.id}`)}
-                onToggleAvailability={() => handleToggleAvailability(item)}
-              />
-            ))
-          )}
         </ScrollView>
       </SafeAreaView>
     );
@@ -319,72 +315,141 @@ export default function HomeScreen() {
   // =========================================================================
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Header */}
-      <View style={styles.headerRow}>
-        <Text style={styles.brandTitle}>Wooru</Text>
-        <TouchableOpacity
-          style={styles.cartButton}
-          onPress={() => router.push('/cart')}
-        >
-          <Ionicons name="cart-outline" size={24} color={Verandah.textInk} />
-          {cartCount > 0 && (
-            <View style={styles.cartBadge}>
-              <Text style={styles.cartBadgeText}>{cartCount}</Text>
+      {/* Sticky Top Navbar */}
+      <View style={styles.topBar}>
+        <View style={styles.topBarInner}>
+          <View style={styles.brandGroup}>
+            <View style={styles.brandMark}>
+              <Text style={styles.brandMarkText}>W</Text>
+            </View>
+            <View>
+              <Text style={styles.brandTitle}>Wooru</Text>
+              <Text style={styles.brandTagline}>Neighbourhood Kitchens</Text>
+            </View>
+          </View>
+
+          <View style={styles.topActions}>
+            <TouchableOpacity
+              style={styles.ordersPill}
+              onPress={() => router.push('/orders')}
+            >
+              <Ionicons name="receipt-outline" size={16} color={Verandah.textInk} />
+              <Text style={styles.ordersPillText}>Orders</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.cartButton}
+              onPress={() => router.push('/cart')}
+            >
+              <Ionicons name="cart-outline" size={21} color={Verandah.textInk} />
+              {cartCount > 0 && (
+                <View style={styles.cartBadge}>
+                  <Text style={styles.cartBadgeText}>{cartCount}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.scrollOuter}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      >
+        <View style={styles.innerContainer}>
+          {/* Editorial Hero Banner */}
+          <View style={styles.heroCard}>
+            <View style={styles.heroBadge}>
+              <Text style={styles.heroBadgeText}>FRESHLY COOKED • CASH ON DELIVERY</Text>
+            </View>
+            <Text style={styles.heroHeadline}>
+              Homemade meals from trusted kitchens near you.
+            </Text>
+            <Text style={styles.heroSub}>
+              Order directly from verified home chefs in your neighbourhood. Zero middlemen, cooked to order.
+            </Text>
+
+            {/* Search Bar inside Hero */}
+            <View style={styles.searchContainer}>
+              <Ionicons name="search" size={18} color={Verandah.textSecondary} />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Search dishes or kitchens (e.g. Dosa, Biryani)..."
+                placeholderTextColor={Verandah.textSubtle}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+              />
+              {searchQuery.length > 0 && (
+                <TouchableOpacity onPress={() => setSearchQuery('')}>
+                  <Ionicons name="close-circle" size={18} color={Verandah.textSubtle} />
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+
+          {/* Filter Bar */}
+          <View style={styles.filterBar}>
+            <View style={{ flex: 1 }}>
+              <CategoryChips
+                categories={CATEGORIES}
+                selected={selectedCategory}
+                onSelect={setSelectedCategory}
+              />
+            </View>
+
+            <TouchableOpacity
+              style={[styles.vegFilterBtn, vegOnly && styles.vegFilterBtnActive]}
+              onPress={() => setVegOnly((v) => !v)}
+            >
+              <View style={[styles.vegDot, { backgroundColor: '#22C55E' }]} />
+              <Text style={[styles.vegFilterText, vegOnly && styles.vegFilterTextActive]}>
+                Pure Veg
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Section Title */}
+          <View style={styles.feedHeader}>
+            <Text style={styles.sectionTitle}>
+              {selectedCategory === 'All' ? "Today's Kitchen Menu" : selectedCategory}
+            </Text>
+            <Text style={styles.countText}>
+              {filteredFeed.length} {filteredFeed.length === 1 ? 'dish' : 'dishes'}
+              {usingDemoData ? ' • Showcase' : ''}
+            </Text>
+          </View>
+
+          {/* Responsive Food Grid */}
+          {filteredFeed.length === 0 ? (
+            <EmptyState
+              icon="🍽️"
+              title="No matching dishes"
+              subtitle="Try clearing your search or category filter."
+            />
+          ) : (
+            <View style={styles.grid}>
+              {filteredFeed.map((item) => (
+                <View
+                  key={item.id}
+                  style={[
+                    styles.gridItem,
+                    numColumns === 3
+                      ? { width: '31.8%' }
+                      : numColumns === 2
+                      ? { width: '48.5%' }
+                      : { width: '100%' },
+                  ]}
+                >
+                  <FoodCard
+                    item={item}
+                    onPress={() => router.push(`/food/${item.id}`)}
+                  />
+                </View>
+              ))}
             </View>
           )}
-        </TouchableOpacity>
-      </View>
-
-      {/* Search Bar */}
-      <View style={styles.searchContainer}>
-        <Ionicons name="search" size={18} color={Verandah.textSecondary} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search food items or kitchens..."
-          placeholderTextColor={Verandah.textSubtle}
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-        />
-        {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery('')}>
-            <Ionicons name="close-circle" size={18} color={Verandah.textSubtle} />
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* Category Chips */}
-      <View style={styles.chipsWrap}>
-        <CategoryChips
-          categories={CATEGORIES}
-          selected={selectedCategory}
-          onSelect={setSelectedCategory}
-        />
-      </View>
-
-      {/* Food Feed */}
-      <FlatList
-        data={filteredFeed}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.feedList}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        renderItem={({ item }) => (
-          <FoodCard
-            item={item}
-            onPress={() => router.push(`/food/${item.id}`)}
-          />
-        )}
-        ListEmptyComponent={
-          <EmptyState
-            icon="🍽️"
-            title="No food items found"
-            subtitle={
-              searchQuery || selectedCategory !== 'All'
-                ? 'Try clearing your search or category filter.'
-                : 'Check back soon for fresh homemade dishes!'
-            }
-          />
-        }
-      />
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -399,34 +464,76 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerRow: {
+  topBar: {
+    backgroundColor: Verandah.card,
+    borderBottomWidth: 1,
+    borderBottomColor: Verandah.border,
+  },
+  topBarInner: {
+    width: '100%',
+    maxWidth: 1100,
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 12,
+    paddingVertical: 12,
+  },
+  brandGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  brandMark: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: Verandah.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brandMarkText: {
+    fontFamily: 'InstrumentSerif-Regular',
+    fontSize: 22,
+    color: Verandah.gold,
   },
   brandTitle: {
     fontFamily: 'InstrumentSerif-Regular',
-    fontSize: 30,
+    fontSize: 26,
+    color: Verandah.textInk,
+    lineHeight: 28,
+  },
+  brandTagline: {
+    fontFamily: 'PlusJakartaSans-Medium',
+    fontSize: 11,
+    color: Verandah.textSecondary,
+  },
+  topActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  ordersPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Verandah.cream,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 20,
+  },
+  ordersPillText: {
+    fontFamily: 'PlusJakartaSans-SemiBold',
+    fontSize: 13,
     color: Verandah.textInk,
   },
-  shopSub: {
-    fontFamily: 'PlusJakartaSans-Regular',
-    fontSize: 13,
-    color: Verandah.textSecondary,
-    marginTop: 2,
-  },
   cartButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: Verandah.card,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Verandah.cream,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: Verandah.border,
   },
   cartBadge: {
     position: 'absolute',
@@ -445,17 +552,64 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontFamily: 'PlusJakartaSans-Bold',
   },
+  scrollOuter: {
+    paddingBottom: 40,
+  },
+  innerContainer: {
+    width: '100%',
+    maxWidth: 1100,
+    alignSelf: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 20,
+  },
+  heroCard: {
+    backgroundColor: Verandah.primary,
+    borderRadius: 20,
+    padding: 24,
+    marginBottom: 20,
+    ...Verandah.shadowRaised,
+  },
+  heroBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(221, 169, 74, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(221, 169, 74, 0.35)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+    marginBottom: 12,
+  },
+  heroBadgeText: {
+    fontFamily: 'PlusJakartaSans-Bold',
+    fontSize: 10,
+    color: Verandah.gold,
+    letterSpacing: 0.8,
+  },
+  heroHeadline: {
+    fontFamily: 'InstrumentSerif-Regular',
+    fontSize: 32,
+    lineHeight: 36,
+    color: '#FAF8F4',
+    maxWidth: 560,
+  },
+  heroSub: {
+    fontFamily: 'PlusJakartaSans-Regular',
+    fontSize: 14,
+    lineHeight: 20,
+    color: 'rgba(240, 237, 227, 0.78)',
+    marginTop: 8,
+    marginBottom: 18,
+    maxWidth: 560,
+  },
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Verandah.card,
-    marginHorizontal: 20,
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Verandah.border,
     gap: 10,
+    maxWidth: 580,
   },
   searchInput: {
     flex: 1,
@@ -464,23 +618,83 @@ const styles = StyleSheet.create({
     color: Verandah.textInk,
     padding: 0,
   },
-  chipsWrap: {
-    marginVertical: 12,
+  filterBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginBottom: 18,
   },
-  feedList: {
-    paddingHorizontal: 20,
-    paddingBottom: 24,
+  vegFilterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Verandah.card,
+    borderWidth: 1,
+    borderColor: Verandah.borderStrong,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  vegFilterBtnActive: {
+    backgroundColor: '#E1F5EE',
+    borderColor: Verandah.accent,
+  },
+  vegDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  vegFilterText: {
+    fontFamily: 'PlusJakartaSans-SemiBold',
+    fontSize: 12,
+    color: Verandah.textSecondary,
+  },
+  vegFilterTextActive: {
+    color: Verandah.accent,
+  },
+  feedHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  sectionTitle: {
+    fontFamily: 'PlusJakartaSans-Bold',
+    fontSize: 19,
+    color: Verandah.textInk,
+  },
+  countText: {
+    fontFamily: 'PlusJakartaSans-Medium',
+    fontSize: 13,
+    color: Verandah.textSecondary,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 16,
   },
-  sellerScroll: {
-    paddingBottom: 32,
+  gridItem: {
+    minWidth: 260,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 18,
+  },
+  shopSub: {
+    fontFamily: 'PlusJakartaSans-Regular',
+    fontSize: 13,
+    color: Verandah.textSecondary,
+    marginTop: 2,
   },
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Verandah.accent,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     borderRadius: 10,
     gap: 4,
   },
@@ -491,27 +705,26 @@ const styles = StyleSheet.create({
   },
   statsRow: {
     flexDirection: 'row',
-    paddingHorizontal: 20,
-    gap: 10,
-    marginBottom: 20,
+    gap: 12,
+    marginBottom: 24,
   },
   statCard: {
     flex: 1,
     backgroundColor: Verandah.card,
-    borderRadius: 12,
-    padding: 14,
+    borderRadius: 14,
+    padding: 16,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: Verandah.border,
   },
   statValue: {
     fontFamily: 'PlusJakartaSans-Bold',
-    fontSize: 22,
+    fontSize: 24,
     color: Verandah.textInk,
   },
   statLabel: {
     fontFamily: 'PlusJakartaSans-Regular',
-    fontSize: 11,
+    fontSize: 12,
     color: Verandah.textSecondary,
     marginTop: 2,
   },
@@ -519,21 +732,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    marginBottom: 10,
-  },
-  sectionTitle: {
-    fontFamily: 'PlusJakartaSans-SemiBold',
-    fontSize: 17,
-    color: Verandah.textInk,
+    marginBottom: 12,
   },
   seeAll: {
-    fontFamily: 'PlusJakartaSans-Medium',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     fontSize: 13,
     color: Verandah.accent,
   },
   emptyCard: {
-    marginHorizontal: 20,
     backgroundColor: Verandah.card,
     borderRadius: 12,
     padding: 20,

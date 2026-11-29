@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -6,6 +7,8 @@ const ACTIVE_COLOR = '#0F6E56';
 const INACTIVE_COLOR = '#6B6F6D';
 
 export default function TabsLayout() {
+  const isWeb = Platform.OS === 'web';
+
   return (
     <Tabs
       screenOptions={{
@@ -15,11 +18,28 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: '#FFFFFF',
           borderTopColor: 'rgba(15,55,50,0.08)',
-          height: 60,
+          height: 64,
+          paddingBottom: 8,
+          paddingTop: 6,
+          ...(isWeb
+            ? {
+                maxWidth: 520,
+                width: '100%',
+                alignSelf: 'center',
+                borderRadius: 20,
+                marginBottom: 14,
+                borderWidth: 1,
+                borderColor: 'rgba(15,55,50,0.1)',
+                shadowColor: '#0F3732',
+                shadowOffset: { width: 0, height: 8 },
+                shadowOpacity: 0.1,
+                shadowRadius: 20,
+              }
+            : {}),
         },
         tabBarLabelStyle: {
-          fontFamily: 'PlusJakartaSans-Medium',
-          fontSize: 11,
+          fontFamily: 'PlusJakartaSans-SemiBold',
+          fontSize: 12,
         },
       }}
     >

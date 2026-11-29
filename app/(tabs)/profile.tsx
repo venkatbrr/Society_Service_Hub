@@ -198,6 +198,9 @@ const styles = StyleSheet.create({
     backgroundColor: Verandah.surface,
   },
   scrollContent: {
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
     paddingHorizontal: 20,
     paddingBottom: 36,
   },

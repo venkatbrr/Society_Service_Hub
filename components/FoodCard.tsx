@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, Image, Pressable, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Verandah } from '../constants/Colors';
 import VegBadge from './VegBadge';
 
@@ -18,34 +19,58 @@ interface FoodItem {
 interface FoodCardProps {
   item: FoodItem;
   onPress: () => void;
+  style?: any;
 }
 
-export default function FoodCard({ item, onPress }: FoodCardProps) {
+export default function FoodCard({ item, onPress, style }: FoodCardProps) {
   return (
-    <Pressable style={styles.card} onPress={onPress}>
-      {item.image_url ? (
-        <Image source={{ uri: item.image_url }} style={styles.image} resizeMode="cover" />
-      ) : (
-        <View style={styles.placeholder}>
-          <Text style={styles.placeholderEmoji}>🍽️</Text>
+    <Pressable
+      style={({ pressed }) => [
+        styles.card,
+        pressed && styles.cardPressed,
+        style,
+      ]}
+      onPress={onPress}
+    >
+      <View style={styles.imageWrap}>
+        {item.image_url ? (
+          <Image source={{ uri: item.image_url }} style={styles.image} resizeMode="cover" />
+        ) : (
+          <View style={styles.placeholder}>
+            <Text style={styles.placeholderEmoji}>🍽️</Text>
+          </View>
+        )}
+        <View style={styles.categoryPill}>
+          <Text style={styles.categoryPillText}>{item.category}</Text>
         </View>
-      )}
+        <View style={styles.vegFloat}>
+          <VegBadge isVeg={item.is_veg} size={16} />
+        </View>
+      </View>
 
       <View style={styles.content}>
-        <View style={styles.badgeRow}>
-          <VegBadge isVeg={item.is_veg} size={14} />
-          <Text style={styles.category}>{item.category}</Text>
-        </View>
-
-        <Text style={styles.name} numberOfLines={2}>
+        <Text style={styles.name} numberOfLines={1}>
           {item.name}
         </Text>
 
-        <Text style={styles.price}>₹{item.price}</Text>
+        {item.description ? (
+          <Text style={styles.description} numberOfLines={2}>
+            {item.description}
+          </Text>
+        ) : null}
 
-        <Text style={styles.seller} numberOfLines={1}>
-          {item.seller_name}
-        </Text>
+        <View style={styles.footerRow}>
+          <View style={styles.sellerRow}>
+            <Ionicons name="storefront-outline" size={13} color={Verandah.textSecondary} />
+            <Text style={styles.sellerName} numberOfLines={1}>
+              {item.seller_name}
+            </Text>
+          </View>
+
+          <View style={styles.priceBadge}>
+            <Text style={styles.price}>₹{item.price}</Text>
+          </View>
+        </View>
       </View>
     </Pressable>
   );
@@ -54,61 +79,104 @@ export default function FoodCard({ item, onPress }: FoodCardProps) {
 const styles = StyleSheet.create({
   card: {
     backgroundColor: Verandah.card,
-    borderRadius: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
+    borderRadius: 16,
     overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Verandah.border,
+    ...Verandah.shadowCard,
+  },
+  cardPressed: {
+    opacity: 0.94,
+    transform: [{ scale: 0.99 }],
+  },
+  imageWrap: {
+    position: 'relative',
+    width: '100%',
+    height: 190,
   },
   image: {
     width: '100%',
-    height: 180,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
+    height: '100%',
   },
   placeholder: {
     width: '100%',
-    height: 180,
+    height: '100%',
     backgroundColor: Verandah.cream,
     alignItems: 'center',
     justifyContent: 'center',
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
   },
   placeholderEmoji: {
     fontSize: 48,
   },
+  categoryPill: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    backgroundColor: 'rgba(15, 55, 50, 0.85)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+  },
+  categoryPillText: {
+    fontFamily: 'PlusJakartaSans-SemiBold',
+    fontSize: 11,
+    color: '#FFFFFF',
+    letterSpacing: 0.3,
+  },
+  vegFloat: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    padding: 5,
+    borderRadius: 8,
+  },
   content: {
-    padding: 12,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 6,
-  },
-  category: {
-    fontFamily: 'PlusJakartaSans-Regular',
-    fontSize: 12,
-    color: Verandah.textSubtle,
+    padding: 16,
   },
   name: {
-    fontFamily: 'PlusJakartaSans-SemiBold',
-    fontSize: 16,
-    color: Verandah.textInk,
-    marginBottom: 4,
-  },
-  price: {
     fontFamily: 'PlusJakartaSans-Bold',
-    fontSize: 18,
-    color: Verandah.accent,
-    marginBottom: 4,
+    fontSize: 17,
+    color: Verandah.textInk,
   },
-  seller: {
+  description: {
     fontFamily: 'PlusJakartaSans-Regular',
     fontSize: 13,
     color: Verandah.textSecondary,
+    lineHeight: 19,
+    marginTop: 5,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: Verandah.border,
+    gap: 8,
+  },
+  sellerRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  sellerName: {
+    fontFamily: 'PlusJakartaSans-Medium',
+    fontSize: 13,
+    color: Verandah.textSecondary,
+    flex: 1,
+  },
+  priceBadge: {
+    backgroundColor: Verandah.accentSoft,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  price: {
+    fontFamily: 'PlusJakartaSans-Bold',
+    fontSize: 15,
+    color: Verandah.accent,
   },
 });

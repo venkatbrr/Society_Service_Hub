@@ -7,7 +7,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "build": "expo export --platform web && node build-admin.js",
+    "build": "expo export --platform web",
     "preview": "npx serve dist",
     "legal:html": "node scripts/generate-legal-html.js",
     "db:login": "npx supabase login",

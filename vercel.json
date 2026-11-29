@@ -19,13 +19,6 @@
       ]
     }
   ],
-  "redirects": [
-    {
-      "source": "/network/:path+",
-      "destination": "/mcn/:path+",
-      "permanent": true
-    }
-  ],
   "rewrites": [
     {
       "source": "/privacy",
@@ -36,16 +29,8 @@
       "destination": "/terms.html"
     },
     {
-      "source": "/admin",
-      "destination": "/admin/index.html"
-    },
-    {
-      "source": "/admin/:path*",
-      "destination": "/admin/:path*"
-    },
-    {
       "source": "/:path*",
-      "destination": "/app.html"
+      "destination": "/index.html"
     }
   ]
 }

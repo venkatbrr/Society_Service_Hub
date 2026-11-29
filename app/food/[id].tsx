@@ -16,6 +16,7 @@ import Toast from 'react-native-toast-message';
 import { Verandah } from '../../constants/Colors';
 import { supabase } from '../../lib/supabase';
 import { addToCart, clearCart } from '../../lib/cart';
+import { DEMO_FOOD_ITEMS } from '../../lib/demoFood';
 import VegBadge from '../../components/VegBadge';
 import QuantitySelector from '../../components/QuantitySelector';
 
@@ -48,6 +49,29 @@ export default function FoodDetailScreen() {
 
   useEffect(() => {
     if (!id) return;
+    const demoItem = DEMO_FOOD_ITEMS.find((d) => d.id === id);
+    if (demoItem) {
+      setItem({
+        id: demoItem.id,
+        name: demoItem.name,
+        description: demoItem.description,
+        price: demoItem.price,
+        image_url: demoItem.image_url,
+        category: demoItem.category,
+        is_veg: demoItem.is_veg,
+        is_available: demoItem.is_available,
+        seller_id: demoItem.seller_id,
+        seller: {
+          id: demoItem.seller_id,
+          full_name: demoItem.seller_name,
+          shop_name: demoItem.seller_name,
+          avatar_url: null,
+        },
+      });
+      setLoading(false);
+      return;
+    }
+
     (async () => {
       try {
         const { data, error } = await supabase
