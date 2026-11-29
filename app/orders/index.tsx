@@ -14,11 +14,12 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
 import { Verandah } from '../../constants/Colors';
 import { supabase } from '../../lib/supabase';
+import { getDemoOrders } from '../../lib/demoOrders';
 import OrderCard from '../../components/OrderCard';
 import EmptyState from '../../components/EmptyState';
 
 export default function OrdersListScreen() {
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const router = useRouter();
 
   const [orders, setOrders] = useState<any[]>([]);
@@ -26,33 +27,47 @@ export default function OrdersListScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchOrders = useCallback(async () => {
-    if (!profile?.id) return;
+    const buyerId = profile?.id ?? user?.id;
+    if (!buyerId) {
+      setLoading(false);
+      return;
+    }
     try {
-      const { data, error } = await supabase
-        .from('orders')
-        .select('*, profiles!seller_id(full_name, shop_name), order_items(id)')
-        .eq('buyer_id', profile.id)
-        .order('created_at', { ascending: false });
+      const [demoOrders, dbRes] = await Promise.all([
+        getDemoOrders(),
+        supabase
+          .from('orders')
+          .select('*, profiles!seller_id(full_name, shop_name), order_items(id)')
+          .eq('buyer_id', buyerId)
+          .order('created_at', { ascending: false }),
+      ]);
 
-      if (error) throw error;
+      const dbMapped = (dbRes.data ?? []).map((row: any) => ({
+        id: row.id,
+        status: row.status,
+        total_amount: Number(row.total_amount),
+        created_at: row.created_at,
+        seller_name: row.profiles?.shop_name || row.profiles?.full_name || 'Local Kitchen',
+        item_count: Array.isArray(row.order_items) ? row.order_items.length : 0,
+      }));
 
-      setOrders(
-        (data ?? []).map((row: any) => ({
-          id: row.id,
-          status: row.status,
-          total_amount: Number(row.total_amount),
-          created_at: row.created_at,
-          seller_name: row.profiles?.shop_name || row.profiles?.full_name || 'Local Kitchen',
-          item_count: Array.isArray(row.order_items) ? row.order_items.length : 0,
-        }))
-      );
+      const demoMapped = demoOrders.map((o) => ({
+        id: o.id,
+        status: o.status,
+        total_amount: o.total_amount,
+        created_at: o.created_at,
+        seller_name: o.seller_name,
+        item_count: o.items.length,
+      }));
+
+      setOrders([...demoMapped, ...dbMapped]);
     } catch (err) {
       console.error('Error fetching orders:', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [profile?.id]);
+  }, [profile?.id, user?.id]);
 
   useFocusEffect(
     useCallback(() => {
@@ -135,6 +150,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   list: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
     padding: 20,
     gap: 12,
   },

@@ -333,9 +333,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     resetAuthState();
 
-    // On web, navigate to the login page.
+    // On web, navigate to the landing page.
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      window.location.href = '/login';
+      window.location.href = '/landing.html';
     }
   };
 

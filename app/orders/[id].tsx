@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Verandah } from '../../constants/Colors';
 import { supabase } from '../../lib/supabase';
+import { getDemoOrderById } from '../../lib/demoOrders';
 import OrderTimeline from '../../components/OrderTimeline';
 
 export default function OrderDetailScreen() {
@@ -26,6 +27,19 @@ export default function OrderDetailScreen() {
     if (!id) return;
     (async () => {
       try {
+        if (id.startsWith('demo-order-')) {
+          const demo = await getDemoOrderById(id);
+          if (demo) {
+            setOrder({
+              ...demo,
+              profiles: { shop_name: demo.seller_name, full_name: demo.seller_name },
+            });
+            setItems(demo.items);
+          }
+          setLoading(false);
+          return;
+        }
+
         const [{ data: orderData }, { data: itemsData }] = await Promise.all([
           supabase
             .from('orders')
@@ -171,6 +185,9 @@ const styles = StyleSheet.create({
     color: Verandah.textSecondary,
   },
   scrollContent: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
     padding: 20,
     gap: 14,
     paddingBottom: 40,

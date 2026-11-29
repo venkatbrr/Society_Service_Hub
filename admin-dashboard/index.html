@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wooru — Food Marketplace Admin</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://accounts.google.com/gsi/client" onload="window.initGoogleSignIn && window.initGoogleSignIn()" async defer></script>
+  <link rel="stylesheet" href="/admin/css/styles.css">
+  <style>
+    .hidden { display: none !important; }
+    .admin-shell { display: flex; min-height: 100vh; background: #FAF8F4; }
+    .sidebar { width: 240px; background: #0F3732; color: #F0EDE3; padding: 24px 16px; display: flex; flex-direction: column; justify-content: space-between; }
+    .brand { font-size: 1.5rem; font-weight: 700; color: #DDA94A; margin-bottom: 4px; }
+    .brand-sub { font-size: 0.75rem; color: rgba(240,237,227,0.7); margin-bottom: 24px; text-transform: uppercase; letter-spacing: 0.06em; }
+    .nav-list { display: flex; flex-direction: column; gap: 6px; }
+    .nav-item { background: transparent; border: none; color: rgba(240,237,227,0.8); text-align: left; padding: 10px 14px; border-radius: 10px; cursor: pointer; font-size: 0.92rem; font-weight: 500; }
+    .nav-item:hover { background: rgba(255,255,255,0.08); color: #fff; }
+    .nav-item.active { background: #0F6E56; color: #fff; font-weight: 600; }
+    .main-area { flex: 1; padding: 28px 32px; overflow-y: auto; }
+    .top-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; margin-bottom: 28px; }
+    .kpi-card { background: #fff; border: 1px solid rgba(15,55,50,0.08); border-radius: 14px; padding: 20px; }
+    .kpi-label { font-size: 0.8rem; color: #6B6F6D; text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-val { font-size: 1.8rem; font-weight: 700; color: #1F2A28; margin-top: 6px; }
+    .panel-card { background: #fff; border: 1px solid rgba(15,55,50,0.08); border-radius: 14px; padding: 20px; }
+    .data-table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    .data-table th, .data-table td { text-align: left; padding: 12px 10px; border-bottom: 1px solid rgba(15,55,50,0.08); font-size: 0.9rem; }
+    .data-table th { font-size: 0.78rem; text-transform: uppercase; color: #6B6F6D; letter-spacing: 0.04em; }
+    .badge { padding: 4px 10px; border-radius: 12px; font-size: 0.78rem; font-weight: 600; display: inline-block; }
+  </style>
+</head>
+<body>
+
+  <!-- LOGIN VIEW -->
+  <div id="login-view" style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#FAF8F4;">
+    <div class="login-card" style="background:#fff;padding:36px;border-radius:18px;width:100%;max-width:400px;border:1px solid rgba(15,55,50,0.1);">
+      <div style="text-align: center; margin-bottom: 20px;">
+        <h1 style="color: #0F3732; font-size: 1.85rem; margin:0;">Wooru</h1>
+        <p style="font-size: 0.8rem; color: #6B6F6D; text-transform: uppercase; letter-spacing: 0.06em; margin-top: 4px;">Food Marketplace Admin</p>
+      </div>
+      <div id="login-error" class="alert alert-danger hidden" style="margin-bottom:14px;color:#A32D2D;font-size:0.88rem;"></div>
+      <form id="login-form">
+        <div class="form-group" style="margin-bottom:14px;">
+          <label for="login-email" style="display:block;font-size:0.85rem;margin-bottom:6px;">Email Address</label>
+          <input type="email" id="login-email" class="form-control" placeholder="admin@wooru.in" required style="width:100%;padding:10px 12px;border-radius:8px;border:1px solid #ddd;">
+        </div>
+        <div class="form-group" style="margin-bottom:20px;">
+          <label for="login-password" style="display:block;font-size:0.85rem;margin-bottom:6px;">Password</label>
+          <input type="password" id="login-password" class="form-control" placeholder="••••••••" required style="width:100%;padding:10px 12px;border-radius:8px;border:1px solid #ddd;">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" style="width:100%;padding:12px;background:#0F3732;color:#F0EDE3;border:none;border-radius:10px;font-weight:600;cursor:pointer;">Sign In</button>
+      </form>
+      <div style="text-align:center;margin:16px 0;color:#888780;font-size:0.82rem;">or</div>
+      <div id="google-signin-container" style="display:flex;justify-content:center;min-height:40px;"></div>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="app-view" class="admin-shell hidden">
+    <aside class="sidebar">
+      <div>
+        <div class="brand">Wooru</div>
+        <div class="brand-sub">Food Admin Console</div>
+        <nav class="nav-list">
+          <button class="nav-item active" data-tab="overview">📊 Overview</button>
+          <button class="nav-item" data-tab="sellers">🏪 Sellers</button>
+          <button class="nav-item" data-tab="menu">🍽️ Food Menu</button>
+          <button class="nav-item" data-tab="orders">📦 Orders</button>
+          <button class="nav-item" data-tab="users">👥 Users</button>
+        </nav>
+      </div>
+      <div>
+        <div id="admin-email" style="font-size:0.8rem;color:rgba(240,237,227,0.7);margin-bottom:10px;word-break:break-all;"></div>
+        <button id="sign-out-btn" style="width:100%;padding:9px;border-radius:8px;border:1px solid rgba(240,237,227,0.3);background:transparent;color:#F0EDE3;cursor:pointer;">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <div class="top-header">
+        <h2 style="margin:0;color:#1F2A28;">Marketplace Operations</h2>
+        <button id="refresh-btn" style="padding:9px 16px;border-radius:8px;border:1px solid rgba(15,55,50,0.15);background:#fff;cursor:pointer;font-weight:600;">↻ Refresh</button>
+      </div>
+
+      <div id="db-warning" class="hidden" style="background:#FAEEDA;color:#854F0B;padding:12px 16px;border-radius:10px;margin-bottom:18px;font-size:0.88rem;"></div>
+
+      <!-- OVERVIEW TAB -->
+      <section id="tab-overview" class="tab-panel">
+        <div class="kpi-grid">
+          <div class="kpi-card"><div class="kpi-label">Active Sellers</div><div class="kpi-val" id="kpi-sellers">0</div></div>
+          <div class="kpi-card"><div class="kpi-label">Available Dishes</div><div class="kpi-val" id="kpi-dishes">0</div></div>
+          <div class="kpi-card"><div class="kpi-label">Total Orders</div><div class="kpi-val" id="kpi-orders">0</div></div>
+          <div class="kpi-card"><div class="kpi-label">Total GMV</div><div class="kpi-val" id="kpi-gmv" style="color:#0F6E56;">₹0</div></div>
+        </div>
+        <div class="panel-card">
+          <h3 style="margin-top:0;">Recent Orders</h3>
+          <table class="data-table">
+            <thead><tr><th>Order</th><th>Buyer</th><th>Kitchen</th><th>Status</th><th>Total</th></tr></thead>
+            <tbody id="overview-orders-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SELLERS TAB -->
+      <section id="tab-sellers" class="tab-panel hidden">
+        <div class="panel-card">
+          <h3 style="margin-top:0;">Registered Kitchens / Sellers</h3>
+          <table class="data-table">
+            <thead><tr><th>Kitchen Name</th><th>Owner</th><th>Phone</th><th>Menu Size</th><th>Action</th></tr></thead>
+            <tbody id="sellers-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- MENU TAB -->
+      <section id="tab-menu" class="tab-panel hidden">
+        <div class="panel-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <h3 style="margin:0;">All Food Items</h3>
+            <input id="menu-search" type="text" placeholder="Search dish or category..." style="padding:8px 12px;border-radius:8px;border:1px solid #ddd;min-width:240px;">
+          </div>
+          <table class="data-table">
+            <thead><tr><th>Dish</th><th>Kitchen</th><th>Category</th><th>Diet</th><th>Price</th><th>Status</th></tr></thead>
+            <tbody id="menu-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ORDERS TAB -->
+      <section id="tab-orders" class="tab-panel hidden">
+        <div class="panel-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <h3 style="margin:0;">All Orders</h3>
+            <select id="order-status-filter" style="padding:8px 12px;border-radius:8px;border:1px solid #ddd;">
+              <option value="all">All Statuses</option>
+              <option value="placed">Placed</option>
+              <option value="accepted">Accepted</option>
+              <option value="preparing">Preparing</option>
+              <option value="ready">Ready</option>
+              <option value="delivered">Delivered</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+          <table class="data-table">
+            <thead><tr><th>Order</th><th>Buyer</th><th>Kitchen</th><th>Total</th><th>Placed At</th><th>Status</th></tr></thead>
+            <tbody id="orders-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- USERS TAB -->
+      <section id="tab-users" class="tab-panel hidden">
+        <div class="panel-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <h3 style="margin:0;">All Users</h3>
+            <input id="user-search" type="text" placeholder="Search name, shop, or phone..." style="padding:8px 12px;border-radius:8px;border:1px solid #ddd;min-width:240px;">
+          </div>
+          <table class="data-table">
+            <thead><tr><th>Name</th><th>Phone</th><th>Role</th><th>Shop Name</th><th>Action</th></tr></thead>
+            <tbody id="users-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/admin/js/supabase-config.js"></script>
+  <script src="/admin/js/auth.js"></script>
+  <script src="/admin/js/app.js"></script>
+</body>
+</html>
