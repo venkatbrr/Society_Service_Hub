@@ -14,6 +14,16 @@ interface FoodItem {
   is_veg: boolean;
   seller_name: string;
   seller_id: string;
+  order_limit?: number | null;
+  cutoff_at?: string | null;
+  delivery_at?: string | null;
+}
+
+function formatShortTime(iso?: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return null;
+  return d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 }
 
 interface FoodCardProps {
@@ -58,6 +68,20 @@ export default function FoodCard({ item, onPress, style }: FoodCardProps) {
             {item.description}
           </Text>
         ) : null}
+
+        {(item.order_limit || item.cutoff_at || item.delivery_at) && (
+          <View style={styles.metaStrip}>
+            {item.order_limit ? (
+              <Text style={styles.metaChip}>Max {item.order_limit} portions</Text>
+            ) : null}
+            {item.cutoff_at ? (
+              <Text style={styles.metaChip}>Closes {formatShortTime(item.cutoff_at)}</Text>
+            ) : null}
+            {item.delivery_at ? (
+              <Text style={styles.metaChip}>Delivery {formatShortTime(item.delivery_at)}</Text>
+            ) : null}
+          </View>
+        )}
 
         <View style={styles.footerRow}>
           <View style={styles.sellerRow}>
@@ -145,6 +169,21 @@ const styles = StyleSheet.create({
     color: Verandah.textSecondary,
     lineHeight: 19,
     marginTop: 5,
+  },
+  metaStrip: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 10,
+  },
+  metaChip: {
+    fontFamily: 'PlusJakartaSans-Medium',
+    fontSize: 11,
+    color: Verandah.goldInk,
+    backgroundColor: Verandah.cautionSoft,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
   },
   footerRow: {
     flexDirection: 'row',

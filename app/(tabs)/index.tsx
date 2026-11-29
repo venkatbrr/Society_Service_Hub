@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Image,
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,11 +21,13 @@ import { supabase } from '../../lib/supabase';
 import { getCart } from '../../lib/cart';
 import { DEMO_FOOD_ITEMS, FoodItemDisplay } from '../../lib/demoFood';
 import { getLocalMenuItems, saveLocalMenuItem } from '../../lib/demoMenu';
+import { shareMenuToWhatsApp } from '../../lib/whatsappShare';
 import FoodCard from '../../components/FoodCard';
 import CategoryChips from '../../components/CategoryChips';
 import MenuItemRow from '../../components/MenuItemRow';
 import OrderCard from '../../components/OrderCard';
 import EmptyState from '../../components/EmptyState';
+import RepublishModal from '../../components/RepublishModal';
 
 const CATEGORIES = ['All', 'Meals', 'Snacks', 'Drinks', 'Desserts', 'Other'];
 
@@ -55,6 +58,7 @@ export default function HomeScreen() {
   // Seller state
   const [myItems, setMyItems] = useState<FoodItemDisplay[]>([]);
   const [incomingOrders, setIncomingOrders] = useState<SellerOrderItem[]>([]);
+  const [republishTarget, setRepublishTarget] = useState<FoodItemDisplay | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -91,6 +95,9 @@ export default function HomeScreen() {
         category: row.category ?? 'General',
         is_veg: Boolean(row.is_veg),
         is_available: Boolean(row.is_available),
+        order_limit: row.order_limit ?? null,
+        cutoff_at: row.cutoff_at ?? null,
+        delivery_at: row.delivery_at ?? null,
         seller_id: row.seller_id,
         seller_name: row.profiles?.shop_name || row.profiles?.full_name || 'Local Kitchen',
       }));
@@ -139,6 +146,9 @@ export default function HomeScreen() {
         category: row.category ?? 'General',
         is_veg: Boolean(row.is_veg),
         is_available: Boolean(row.is_available),
+        order_limit: row.order_limit ?? null,
+        cutoff_at: row.cutoff_at ?? null,
+        delivery_at: row.delivery_at ?? null,
         seller_id: row.seller_id,
         seller_name: profile?.shop_name || profile?.full_name || 'My Shop',
       }));
@@ -204,6 +214,43 @@ export default function HomeScreen() {
     }
   };
 
+  const handleRepublishConfirm = async (
+    cutoffAt: string | null,
+    deliveryAt: string | null
+  ) => {
+    if (!republishTarget) return;
+    const item = republishTarget;
+    setRepublishTarget(null);
+
+    const updated: FoodItemDisplay = {
+      ...item,
+      is_available: true,
+      cutoff_at: cutoffAt,
+      delivery_at: deliveryAt,
+    };
+
+    setMyItems((prev) => prev.map((i) => (i.id === item.id ? updated : i)));
+
+    if (item.id.startsWith('local-')) {
+      await saveLocalMenuItem(updated);
+    } else {
+      await supabase
+        .from('food_items')
+        .update({
+          is_available: true,
+          cutoff_at: cutoffAt,
+          delivery_at: deliveryAt,
+        })
+        .eq('id', item.id);
+    }
+
+    Toast.show({
+      type: 'success',
+      text1: 'Republished!',
+      text2: 'Closing and delivery times updated.',
+    });
+  };
+
   const filteredFeed = feedItems.filter((item) => {
     const matchesSearch =
       !searchQuery.trim() ||
@@ -245,13 +292,28 @@ export default function HomeScreen() {
                   {profile?.shop_name || profile?.full_name || 'Seller Dashboard'}
                 </Text>
               </View>
-              <TouchableOpacity
-                style={styles.addBtn}
-                onPress={() => router.push('/seller/add-item')}
-              >
-                <Ionicons name="add" size={18} color={Verandah.primaryFg} />
-                <Text style={styles.addBtnText}>Add Item</Text>
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TouchableOpacity
+                  style={styles.waBtn}
+                  onPress={() =>
+                    shareMenuToWhatsApp({
+                      shopName: profile?.shop_name || profile?.full_name || 'My Kitchen',
+                      sellerId: profile?.id || 'local',
+                      items: myItems,
+                    })
+                  }
+                >
+                  <Ionicons name="logo-whatsapp" size={18} color="#FFFFFF" />
+                  <Text style={styles.waBtnText}>Share</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.addBtn}
+                  onPress={() => router.push('/seller/add-item')}
+                >
+                  <Ionicons name="add" size={18} color={Verandah.primaryFg} />
+                  <Text style={styles.addBtnText}>Add Item</Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
             <View style={styles.statsRow}>
@@ -315,11 +377,18 @@ export default function HomeScreen() {
                   item={item}
                   onEdit={() => router.push(`/seller/edit-item/${item.id}`)}
                   onToggleAvailability={() => handleToggleAvailability(item)}
+                  onRepublish={() => setRepublishTarget(item)}
                 />
               ))
             )}
           </View>
         </ScrollView>
+        <RepublishModal
+          visible={!!republishTarget}
+          itemName={republishTarget?.name ?? ''}
+          onClose={() => setRepublishTarget(null)}
+          onConfirm={handleRepublishConfirm}
+        />
       </SafeAreaView>
     );
   }
@@ -333,11 +402,13 @@ export default function HomeScreen() {
       <View style={styles.topBar}>
         <View style={styles.topBarInner}>
           <View style={styles.brandGroup}>
-            <View style={styles.brandMark}>
-              <Text style={styles.brandMarkText}>W</Text>
-            </View>
+            <Image
+              source={require('../../assets/images/icon.png')}
+              style={styles.brandIcon}
+              resizeMode="cover"
+            />
             <View>
-              <Text style={styles.brandTitle}>Wooru</Text>
+              <Text style={styles.brandTitle}>wooru</Text>
               <Text style={styles.brandTagline}>Neighbourhood Kitchens</Text>
             </View>
           </View>
@@ -498,22 +569,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
-  brandMark: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: Verandah.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  brandMarkText: {
-    fontFamily: 'InstrumentSerif-Regular',
-    fontSize: 22,
-    color: Verandah.gold,
+  brandIcon: {
+    width: 37,
+    height: 37,
+    borderRadius: 11,
   },
   brandTitle: {
     fontFamily: 'InstrumentSerif-Regular',
-    fontSize: 26,
+    fontSize: 27,
+    letterSpacing: -0.5,
     color: Verandah.textInk,
     lineHeight: 28,
   },
@@ -711,6 +775,20 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 10,
     gap: 4,
+  },
+  waBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#25D366',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+    gap: 5,
+  },
+  waBtnText: {
+    fontFamily: 'PlusJakartaSans-SemiBold',
+    fontSize: 13,
+    color: '#FFFFFF',
   },
   addBtnText: {
     fontFamily: 'PlusJakartaSans-SemiBold',

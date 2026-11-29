@@ -22,6 +22,20 @@ import CategoryChips from '../../components/CategoryChips';
 
 const CATEGORIES = ['Meals', 'Snacks', 'Drinks', 'Desserts', 'Other'];
 
+function todayStr(): string {
+  const d = new Date();
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function combineDateTime(dateStr: string, timeStr: string): string | null {
+  if (!dateStr.trim() || !timeStr.trim()) return null;
+  const d = new Date(`${dateStr.trim()}T${timeStr.trim()}:00`);
+  return isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 export default function AddFoodItemScreen() {
   const { profile, user } = useAuth();
   const router = useRouter();
@@ -31,6 +45,11 @@ export default function AddFoodItemScreen() {
   const [price, setPrice] = useState('');
   const [category, setCategory] = useState('Meals');
   const [isVeg, setIsVeg] = useState(true);
+  const [orderLimit, setOrderLimit] = useState('');
+  const [cutoffDate, setCutoffDate] = useState(todayStr());
+  const [cutoffTime, setCutoffTime] = useState('18:00');
+  const [deliveryDate, setDeliveryDate] = useState(todayStr());
+  const [deliveryTime, setDeliveryTime] = useState('20:00');
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -40,10 +59,17 @@ export default function AddFoodItemScreen() {
         mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [4, 3],
-        quality: 0.7,
+        quality: 0.6,
+        base64: true,
       });
-      if (!result.canceled && result.assets[0]?.uri) {
-        setImageUri(result.assets[0].uri);
+      if (!result.canceled && result.assets[0]) {
+        const asset = result.assets[0];
+        if (asset.base64) {
+          const mime = asset.mimeType || 'image/jpeg';
+          setImageUri(`data:${mime};base64,${asset.base64}`);
+        } else if (asset.uri) {
+          setImageUri(asset.uri);
+        }
       }
     } catch {
       Toast.show({ type: 'error', text1: 'Could not open image picker' });
@@ -90,6 +116,16 @@ export default function AddFoodItemScreen() {
         uploadedUrl = await uploadImage(imageUri);
       }
 
+      const parsedLimit = orderLimit.trim() ? parseInt(orderLimit.trim(), 10) : null;
+      if (orderLimit.trim() && (isNaN(parsedLimit!) || parsedLimit! <= 0)) {
+        Toast.show({ type: 'error', text1: 'Order limit must be a positive number' });
+        setSaving(false);
+        return;
+      }
+
+      const cutoffAt = combineDateTime(cutoffDate, cutoffTime);
+      const deliveryAt = combineDateTime(deliveryDate, deliveryTime);
+
       const { error } = await supabase.from('food_items').insert({
         seller_id: sellerId,
         name: name.trim(),
@@ -98,6 +134,9 @@ export default function AddFoodItemScreen() {
         category,
         is_veg: isVeg,
         is_available: true,
+        order_limit: parsedLimit,
+        cutoff_at: cutoffAt,
+        delivery_at: deliveryAt,
         image_url: uploadedUrl,
       });
 
@@ -113,6 +152,9 @@ export default function AddFoodItemScreen() {
           category,
           is_veg: isVeg,
           is_available: true,
+          order_limit: parsedLimit,
+          cutoff_at: cutoffAt,
+          delivery_at: deliveryAt,
           image_url: uploadedUrl || imageUri,
           is_demo: true,
         });
@@ -205,6 +247,52 @@ export default function AddFoodItemScreen() {
           </TouchableOpacity>
         </View>
 
+        <Text style={styles.label}>Order Limit (max portions, optional)</Text>
+        <TextInput
+          style={styles.input}
+          value={orderLimit}
+          onChangeText={setOrderLimit}
+          placeholder="e.g. 20 (leave blank for unlimited)"
+          placeholderTextColor={Verandah.textSubtle}
+          keyboardType="numeric"
+        />
+
+        <Text style={styles.label}>Orders Close At (YYYY-MM-DD & HH:mm)</Text>
+        <View style={styles.rowInputs}>
+          <TextInput
+            style={[styles.input, { flex: 1.3 }]}
+            value={cutoffDate}
+            onChangeText={setCutoffDate}
+            placeholder="YYYY-MM-DD"
+            placeholderTextColor={Verandah.textSubtle}
+          />
+          <TextInput
+            style={[styles.input, { flex: 1 }]}
+            value={cutoffTime}
+            onChangeText={setCutoffTime}
+            placeholder="18:00"
+            placeholderTextColor={Verandah.textSubtle}
+          />
+        </View>
+
+        <Text style={styles.label}>Delivery / Pickup Time (YYYY-MM-DD & HH:mm)</Text>
+        <View style={styles.rowInputs}>
+          <TextInput
+            style={[styles.input, { flex: 1.3 }]}
+            value={deliveryDate}
+            onChangeText={setDeliveryDate}
+            placeholder="YYYY-MM-DD"
+            placeholderTextColor={Verandah.textSubtle}
+          />
+          <TextInput
+            style={[styles.input, { flex: 1 }]}
+            value={deliveryTime}
+            onChangeText={setDeliveryTime}
+            placeholder="20:00"
+            placeholderTextColor={Verandah.textSubtle}
+          />
+        </View>
+
         <TouchableOpacity
           style={[styles.submitBtn, saving && { opacity: 0.6 }]}
           onPress={handleSave}
@@ -294,6 +382,10 @@ const styles = StyleSheet.create({
   multiline: {
     minHeight: 84,
     textAlignVertical: 'top',
+  },
+  rowInputs: {
+    flexDirection: 'row',
+    gap: 10,
   },
   vegToggle: {
     flexDirection: 'row',

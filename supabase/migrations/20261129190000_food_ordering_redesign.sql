@@ -34,6 +34,9 @@ CREATE TABLE food_items (
   category text DEFAULT 'General',
   is_veg boolean DEFAULT true,
   is_available boolean DEFAULT true,
+  order_limit integer CHECK (order_limit IS NULL OR order_limit > 0),
+  cutoff_at timestamptz,
+  delivery_at timestamptz,
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now()
 );

@@ -9,6 +9,9 @@ export type FoodItemDisplay = {
   is_available: boolean;
   seller_id: string;
   seller_name: string;
+  order_limit?: number | null;
+  cutoff_at?: string | null;
+  delivery_at?: string | null;
   is_demo?: boolean;
 };
 

@@ -27,6 +27,24 @@ import CategoryChips from '../../../components/CategoryChips';
 
 const CATEGORIES = ['Meals', 'Snacks', 'Drinks', 'Desserts', 'Other'];
 
+function splitIso(iso?: string | null): { date: string; time: string } {
+  if (!iso) return { date: '', time: '' };
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return { date: '', time: '' };
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return { date: `${yyyy}-${mm}-${dd}`, time: `${hh}:${min}` };
+}
+
+function combineDateTime(dateStr: string, timeStr: string): string | null {
+  if (!dateStr.trim() || !timeStr.trim()) return null;
+  const d = new Date(`${dateStr.trim()}T${timeStr.trim()}:00`);
+  return isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 export default function EditFoodItemScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
@@ -37,6 +55,11 @@ export default function EditFoodItemScreen() {
   const [price, setPrice] = useState('');
   const [category, setCategory] = useState('Meals');
   const [isVeg, setIsVeg] = useState(true);
+  const [orderLimit, setOrderLimit] = useState('');
+  const [cutoffDate, setCutoffDate] = useState('');
+  const [cutoffTime, setCutoffTime] = useState('');
+  const [deliveryDate, setDeliveryDate] = useState('');
+  const [deliveryTime, setDeliveryTime] = useState('');
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -53,6 +76,13 @@ export default function EditFoodItemScreen() {
             setPrice(String(localItem.price ?? ''));
             setCategory(localItem.category ?? 'Meals');
             setIsVeg(Boolean(localItem.is_veg));
+            setOrderLimit(localItem.order_limit ? String(localItem.order_limit) : '');
+            const c = splitIso(localItem.cutoff_at);
+            setCutoffDate(c.date);
+            setCutoffTime(c.time);
+            const del = splitIso(localItem.delivery_at);
+            setDeliveryDate(del.date);
+            setDeliveryTime(del.time);
             setImageUri(localItem.image_url ?? null);
           }
           setLoading(false);
@@ -69,6 +99,13 @@ export default function EditFoodItemScreen() {
         setPrice(String(data.price ?? ''));
         setCategory(data.category ?? 'Meals');
         setIsVeg(Boolean(data.is_veg));
+        setOrderLimit(data.order_limit ? String(data.order_limit) : '');
+        const c = splitIso(data.cutoff_at);
+        setCutoffDate(c.date);
+        setCutoffTime(c.time);
+        const del = splitIso(data.delivery_at);
+        setDeliveryDate(del.date);
+        setDeliveryTime(del.time);
         setImageUri(data.image_url ?? null);
       } catch {
         Toast.show({ type: 'error', text1: 'Could not load item' });
@@ -84,10 +121,17 @@ export default function EditFoodItemScreen() {
         mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [4, 3],
-        quality: 0.7,
+        quality: 0.6,
+        base64: true,
       });
-      if (!result.canceled && result.assets[0]?.uri) {
-        setImageUri(result.assets[0].uri);
+      if (!result.canceled && result.assets[0]) {
+        const asset = result.assets[0];
+        if (asset.base64) {
+          const mime = asset.mimeType || 'image/jpeg';
+          setImageUri(`data:${mime};base64,${asset.base64}`);
+        } else if (asset.uri) {
+          setImageUri(asset.uri);
+        }
       }
     } catch {
       Toast.show({ type: 'error', text1: 'Could not open image picker' });
@@ -133,6 +177,15 @@ export default function EditFoodItemScreen() {
         finalUrl = await uploadImage(imageUri);
       }
 
+      const parsedLimit = orderLimit.trim() ? parseInt(orderLimit.trim(), 10) : null;
+      if (orderLimit.trim() && (isNaN(parsedLimit!) || parsedLimit! <= 0)) {
+        Toast.show({ type: 'error', text1: 'Order limit must be a positive number' });
+        setSaving(false);
+        return;
+      }
+      const cutoffAt = combineDateTime(cutoffDate, cutoffTime);
+      const deliveryAt = combineDateTime(deliveryDate, deliveryTime);
+
       if (id.startsWith('local-')) {
         const existing = await getLocalMenuItemById(id);
         await saveLocalMenuItem({
@@ -145,6 +198,9 @@ export default function EditFoodItemScreen() {
           category,
           is_veg: isVeg,
           is_available: existing?.is_available ?? true,
+          order_limit: parsedLimit,
+          cutoff_at: cutoffAt,
+          delivery_at: deliveryAt,
           image_url: finalUrl,
           is_demo: true,
         });
@@ -161,6 +217,9 @@ export default function EditFoodItemScreen() {
           price: parsedPrice,
           category,
           is_veg: isVeg,
+          order_limit: parsedLimit,
+          cutoff_at: cutoffAt,
+          delivery_at: deliveryAt,
           image_url: finalUrl,
         })
         .eq('id', id);
@@ -287,6 +346,52 @@ export default function EditFoodItemScreen() {
           </TouchableOpacity>
         </View>
 
+        <Text style={styles.label}>Order Limit (max portions, optional)</Text>
+        <TextInput
+          style={styles.input}
+          value={orderLimit}
+          onChangeText={setOrderLimit}
+          placeholder="e.g. 20 (leave blank for unlimited)"
+          placeholderTextColor={Verandah.textSubtle}
+          keyboardType="numeric"
+        />
+
+        <Text style={styles.label}>Orders Close At (YYYY-MM-DD & HH:mm)</Text>
+        <View style={styles.rowInputs}>
+          <TextInput
+            style={[styles.input, { flex: 1.3 }]}
+            value={cutoffDate}
+            onChangeText={setCutoffDate}
+            placeholder="YYYY-MM-DD"
+            placeholderTextColor={Verandah.textSubtle}
+          />
+          <TextInput
+            style={[styles.input, { flex: 1 }]}
+            value={cutoffTime}
+            onChangeText={setCutoffTime}
+            placeholder="18:00"
+            placeholderTextColor={Verandah.textSubtle}
+          />
+        </View>
+
+        <Text style={styles.label}>Delivery / Pickup Time (YYYY-MM-DD & HH:mm)</Text>
+        <View style={styles.rowInputs}>
+          <TextInput
+            style={[styles.input, { flex: 1.3 }]}
+            value={deliveryDate}
+            onChangeText={setDeliveryDate}
+            placeholder="YYYY-MM-DD"
+            placeholderTextColor={Verandah.textSubtle}
+          />
+          <TextInput
+            style={[styles.input, { flex: 1 }]}
+            value={deliveryTime}
+            onChangeText={setDeliveryTime}
+            placeholder="20:00"
+            placeholderTextColor={Verandah.textSubtle}
+          />
+        </View>
+
         <TouchableOpacity
           style={[styles.submitBtn, saving && { opacity: 0.6 }]}
           onPress={handleSave}
@@ -381,6 +486,10 @@ const styles = StyleSheet.create({
   multiline: {
     minHeight: 84,
     textAlignVertical: 'top',
+  },
+  rowInputs: {
+    flexDirection: 'row',
+    gap: 10,
   },
   vegToggle: {
     flexDirection: 'row',

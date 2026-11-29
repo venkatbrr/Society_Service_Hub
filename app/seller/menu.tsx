@@ -16,8 +16,10 @@ import { useAuth } from '../../context/AuthContext';
 import { Verandah } from '../../constants/Colors';
 import { supabase } from '../../lib/supabase';
 import { getLocalMenuItems, saveLocalMenuItem } from '../../lib/demoMenu';
+import { shareMenuToWhatsApp } from '../../lib/whatsappShare';
 import MenuItemRow from '../../components/MenuItemRow';
 import EmptyState from '../../components/EmptyState';
+import RepublishModal from '../../components/RepublishModal';
 
 export default function SellerMenuScreen() {
   const { profile } = useAuth();
@@ -26,6 +28,7 @@ export default function SellerMenuScreen() {
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [republishTarget, setRepublishTarget] = useState<any | null>(null);
 
   const fetchMenu = useCallback(async () => {
     if (!profile?.id) {
@@ -83,6 +86,32 @@ export default function SellerMenuScreen() {
     }
   };
 
+  const handleRepublishConfirm = async (
+    cutoffAt: string | null,
+    deliveryAt: string | null
+  ) => {
+    if (!republishTarget) return;
+    const item = republishTarget;
+    setRepublishTarget(null);
+
+    const updated = { ...item, is_available: true, cutoff_at: cutoffAt, delivery_at: deliveryAt };
+    setItems((prev) => prev.map((i) => (i.id === item.id ? updated : i)));
+
+    if (String(item.id).startsWith('local-')) {
+      await saveLocalMenuItem(updated);
+    } else {
+      await supabase
+        .from('food_items')
+        .update({ is_available: true, cutoff_at: cutoffAt, delivery_at: deliveryAt })
+        .eq('id', item.id);
+    }
+    Toast.show({
+      type: 'success',
+      text1: 'Republished!',
+      text2: 'Closing and delivery times updated.',
+    });
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
@@ -90,13 +119,27 @@ export default function SellerMenuScreen() {
           <Ionicons name="arrow-back" size={22} color={Verandah.textInk} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>My Menu</Text>
-        <TouchableOpacity
-          style={styles.headerAddBtn}
-          onPress={() => router.push('/seller/add-item')}
-        >
-          <Ionicons name="add" size={18} color={Verandah.primaryFg} />
-          <Text style={styles.headerAddText}>Add</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <TouchableOpacity
+            style={styles.waIconBtn}
+            onPress={() =>
+              shareMenuToWhatsApp({
+                shopName: profile?.shop_name || profile?.full_name || 'My Kitchen',
+                sellerId: profile?.id || 'local',
+                items,
+              })
+            }
+          >
+            <Ionicons name="logo-whatsapp" size={18} color="#FFFFFF" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.headerAddBtn}
+            onPress={() => router.push('/seller/add-item')}
+          >
+            <Ionicons name="add" size={18} color={Verandah.primaryFg} />
+            <Text style={styles.headerAddText}>Add</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {loading ? (
@@ -122,6 +165,7 @@ export default function SellerMenuScreen() {
               item={item}
               onEdit={() => router.push(`/seller/edit-item/${item.id}`)}
               onToggleAvailability={() => handleToggle(item)}
+              onRepublish={() => setRepublishTarget(item)}
             />
           )}
           ListEmptyComponent={
@@ -140,6 +184,13 @@ export default function SellerMenuScreen() {
       >
         <Ionicons name="add" size={28} color="#FFFFFF" />
       </TouchableOpacity>
+
+      <RepublishModal
+        visible={!!republishTarget}
+        itemName={republishTarget?.name ?? ''}
+        onClose={() => setRepublishTarget(null)}
+        onConfirm={handleRepublishConfirm}
+      />
     </SafeAreaView>
   );
 }
@@ -174,6 +225,14 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 8,
     gap: 2,
+  },
+  waIconBtn: {
+    backgroundColor: '#25D366',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerAddText: {
     fontFamily: 'PlusJakartaSans-SemiBold',

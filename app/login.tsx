@@ -232,13 +232,13 @@ export default function LoginScreen() {
               resizeMode="contain"
             />
           </View>
-          <Text style={styles.title}>Wooru</Text>
+          <Text style={styles.title}>wooru</Text>
           <Text style={styles.subtitle}>
             {!EMAIL_AUTH_UI_ENABLED
-              ? 'Your neighbourhood,\nall in one calm place.'
+              ? 'Hygienic homemade food\nfrom trusted neighbours.'
               : mode === 'signIn'
                 ? 'Welcome back! Sign in to continue.'
-                : 'Join your community marketplace.'}
+                : 'Join your neighbourhood kitchen.'}
           </Text>
         </View>
 
@@ -381,6 +381,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: VerandahLayout.screenPaddingTop,
     paddingBottom: 28,
+    width: '100%',
+    maxWidth: 440,
+    alignSelf: 'center',
   },
   homeButton: {
     marginTop: 18,
@@ -404,7 +407,14 @@ const styles = StyleSheet.create({
   tabActiveText: { color: Verandah.cream, fontSize: 14, fontWeight: '600', fontFamily: VerandahType.sansFamily },
   tabInactive: { paddingVertical: 9, borderRadius: VerandahRadius.pill, alignItems: 'center' },
   tabInactiveText: { fontSize: 14, fontWeight: '400', color: 'rgba(240, 237, 227, 0.5)', fontFamily: VerandahType.sansFamily },
-  form: { gap: 16 },
+  form: {
+    gap: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    borderRadius: 20,
+    padding: 24,
+  },
   inputGroup: { gap: 6 },
   label: { fontSize: 11, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase', color: 'rgba(240, 237, 227, 0.65)', marginLeft: 4, fontFamily: VerandahType.sansFamily },
   inputContainer: { flexDirection: 'row', alignItems: 'center', borderWidth: 0.5, borderColor: 'rgba(255, 255, 255, 0.12)', borderRadius: VerandahRadius.search, backgroundColor: 'rgba(255, 255, 255, 0.06)', paddingHorizontal: 14, height: 48 },

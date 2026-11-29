@@ -16,9 +16,15 @@ interface MenuItemRowProps {
   item: MenuItem;
   onEdit: () => void;
   onToggleAvailability: () => void;
+  onRepublish?: () => void;
 }
 
-export default function MenuItemRow({ item, onEdit, onToggleAvailability }: MenuItemRowProps) {
+export default function MenuItemRow({
+  item,
+  onEdit,
+  onToggleAvailability,
+  onRepublish,
+}: MenuItemRowProps) {
   return (
     <View style={[styles.row, !item.is_available && styles.rowUnavailable]}>
       {item.image_url ? (
@@ -45,6 +51,26 @@ export default function MenuItemRow({ item, onEdit, onToggleAvailability }: Menu
         trackColor={{ false: Verandah.border, true: Verandah.accentSoft }}
         thumbColor={item.is_available ? Verandah.accent : Verandah.textSubtle}
       />
+
+      {onRepublish && (
+        <Pressable
+          style={[
+            styles.republishButton,
+            !item.is_available && styles.republishButtonDisabled,
+          ]}
+          onPress={onRepublish}
+          disabled={!item.is_available}
+        >
+          <Text
+            style={[
+              styles.republishText,
+              !item.is_available && styles.republishTextDisabled,
+            ]}
+          >
+            ↻ Republish
+          </Text>
+        </Pressable>
+      )}
 
       <Pressable style={styles.editButton} onPress={onEdit}>
         <Text style={styles.editIcon}>✏️</Text>
@@ -106,7 +132,26 @@ const styles = StyleSheet.create({
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',
+    marginLeft: 6,
+  },
+  republishButton: {
+    backgroundColor: Verandah.accentSoft,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
     marginLeft: 8,
+  },
+  republishButtonDisabled: {
+    backgroundColor: Verandah.cream,
+    opacity: 0.5,
+  },
+  republishText: {
+    fontFamily: 'PlusJakartaSans-SemiBold',
+    fontSize: 12,
+    color: Verandah.accent,
+  },
+  republishTextDisabled: {
+    color: Verandah.textSubtle,
   },
   editIcon: {
     fontSize: 18,

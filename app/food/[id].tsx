@@ -18,6 +18,7 @@ import { supabase } from '../../lib/supabase';
 import { addToCart, clearCart } from '../../lib/cart';
 import { DEMO_FOOD_ITEMS } from '../../lib/demoFood';
 import { getLocalMenuItemById } from '../../lib/demoMenu';
+import { shareDishToWhatsApp } from '../../lib/whatsappShare';
 import VegBadge from '../../components/VegBadge';
 import QuantitySelector from '../../components/QuantitySelector';
 
@@ -30,6 +31,9 @@ type FoodDetail = {
   category: string;
   is_veg: boolean;
   is_available: boolean;
+  order_limit?: number | null;
+  cutoff_at?: string | null;
+  delivery_at?: string | null;
   seller_id: string;
   seller: {
     id: string;
@@ -87,6 +91,9 @@ export default function FoodDetailScreen() {
               category: localItem.category,
               is_veg: localItem.is_veg,
               is_available: localItem.is_available,
+              order_limit: localItem.order_limit ?? null,
+              cutoff_at: localItem.cutoff_at ?? null,
+              delivery_at: localItem.delivery_at ?? null,
               seller_id: localItem.seller_id,
               seller: {
                 id: localItem.seller_id,
@@ -116,6 +123,9 @@ export default function FoodDetailScreen() {
           category: data.category ?? 'General',
           is_veg: Boolean(data.is_veg),
           is_available: Boolean(data.is_available),
+          order_limit: data.order_limit ?? null,
+          cutoff_at: data.cutoff_at ?? null,
+          delivery_at: data.delivery_at ?? null,
           seller_id: data.seller_id,
           seller: (data as any).profiles ?? null,
         });
@@ -206,6 +216,22 @@ export default function FoodDetailScreen() {
           <TouchableOpacity style={styles.backFloat} onPress={() => router.back()}>
             <Ionicons name="arrow-back" size={22} color={Verandah.textInk} />
           </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.shareFloat}
+            onPress={() =>
+              shareDishToWhatsApp({
+                id: item.id,
+                name: item.name,
+                price: item.price,
+                is_veg: item.is_veg,
+                seller_name: sellerName,
+                cutoff_at: item.cutoff_at,
+                delivery_at: item.delivery_at,
+              })
+            }
+          >
+            <Ionicons name="logo-whatsapp" size={20} color="#25D366" />
+          </TouchableOpacity>
         </View>
 
         <View style={styles.body}>
@@ -222,6 +248,26 @@ export default function FoodDetailScreen() {
           {item.description ? (
             <Text style={styles.description}>{item.description}</Text>
           ) : null}
+
+          {(item.order_limit || item.cutoff_at || item.delivery_at) && (
+            <View style={styles.scheduleCard}>
+              {item.order_limit ? (
+                <Text style={styles.scheduleText}>
+                  🍽️ Max {item.order_limit} portions available
+                </Text>
+              ) : null}
+              {item.cutoff_at ? (
+                <Text style={styles.scheduleText}>
+                  ⏰ Orders close: {new Date(item.cutoff_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
+                </Text>
+              ) : null}
+              {item.delivery_at ? (
+                <Text style={styles.scheduleText}>
+                  🛵 Delivery / Pickup: {new Date(item.delivery_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
+                </Text>
+              ) : null}
+            </View>
+          )}
 
           {/* Seller Card */}
           <TouchableOpacity
@@ -320,6 +366,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...Verandah.shadowCard,
   },
+  shareFloat: {
+    position: 'absolute',
+    top: 14,
+    right: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.94)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Verandah.shadowCard,
+  },
   body: {
     padding: 20,
   },
@@ -357,6 +415,18 @@ const styles = StyleSheet.create({
     color: Verandah.textSecondary,
     lineHeight: 22,
     marginTop: 12,
+  },
+  scheduleCard: {
+    backgroundColor: Verandah.cautionSoft,
+    borderRadius: 12,
+    padding: 14,
+    marginTop: 16,
+    gap: 6,
+  },
+  scheduleText: {
+    fontFamily: 'PlusJakartaSans-Medium',
+    fontSize: 13,
+    color: Verandah.goldInk,
   },
   sellerCard: {
     flexDirection: 'row',
