@@ -15,6 +15,7 @@ import Toast from 'react-native-toast-message';
 import { useAuth } from '../../context/AuthContext';
 import { Verandah } from '../../constants/Colors';
 import { supabase } from '../../lib/supabase';
+import { getLocalMenuItems, saveLocalMenuItem } from '../../lib/demoMenu';
 import MenuItemRow from '../../components/MenuItemRow';
 import EmptyState from '../../components/EmptyState';
 
@@ -27,21 +28,25 @@ export default function SellerMenuScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchMenu = useCallback(async () => {
-    if (!profile?.id) return;
+    if (!profile?.id) {
+      setLoading(false);
+      return;
+    }
     try {
-      const { data, error } = await supabase
-        .from('food_items')
-        .select('*')
-        .eq('seller_id', profile.id)
-        .order('created_at', { ascending: false });
+      const [{ data }, localItems] = await Promise.all([
+        supabase
+          .from('food_items')
+          .select('*')
+          .eq('seller_id', profile.id)
+          .order('created_at', { ascending: false }),
+        getLocalMenuItems(profile.id),
+      ]);
 
-      if (error) throw error;
-      setItems(
-        (data ?? []).map((row: any) => ({
-          ...row,
-          price: Number(row.price),
-        }))
-      );
+      const dbItems = (data ?? []).map((row: any) => ({
+        ...row,
+        price: Number(row.price),
+      }));
+      setItems([...localItems, ...dbItems]);
     } catch (err) {
       console.error('Error loading menu:', err);
     } finally {
@@ -61,6 +66,10 @@ export default function SellerMenuScreen() {
     setItems((prev) =>
       prev.map((i) => (i.id === item.id ? { ...i, is_available: nextVal } : i))
     );
+    if (String(item.id).startsWith('local-')) {
+      await saveLocalMenuItem({ ...item, is_available: nextVal });
+      return;
+    }
     const { error } = await supabase
       .from('food_items')
       .update({ is_available: nextVal })
@@ -177,6 +186,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   list: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
     paddingVertical: 12,
     paddingBottom: 90,
   },

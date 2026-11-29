@@ -19,6 +19,7 @@ import { Verandah } from '../../constants/Colors';
 import { supabase } from '../../lib/supabase';
 import { getCart } from '../../lib/cart';
 import { DEMO_FOOD_ITEMS, FoodItemDisplay } from '../../lib/demoFood';
+import { getLocalMenuItems, saveLocalMenuItem } from '../../lib/demoMenu';
 import FoodCard from '../../components/FoodCard';
 import CategoryChips from '../../components/CategoryChips';
 import MenuItemRow from '../../components/MenuItemRow';
@@ -60,20 +61,23 @@ export default function HomeScreen() {
 
   const fetchBuyerFeed = useCallback(async () => {
     try {
-      const [{ data, error }, cart] = await Promise.all([
+      const [{ data, error }, cart, localItems] = await Promise.all([
         supabase
           .from('food_items')
           .select('*, profiles!seller_id(full_name, shop_name)')
           .eq('is_available', true)
           .order('created_at', { ascending: false }),
         getCart(),
+        getLocalMenuItems(),
       ]);
 
       const totalCartItems = cart?.items.reduce((sum, i) => sum + i.quantity, 0) ?? 0;
       setCartCount(totalCartItems);
 
+      const availableLocal = localItems.filter((i) => i.is_available);
+
       if (error || !data || data.length === 0) {
-        setFeedItems(DEMO_FOOD_ITEMS);
+        setFeedItems([...availableLocal, ...DEMO_FOOD_ITEMS]);
         setUsingDemoData(true);
         return;
       }
@@ -91,10 +95,11 @@ export default function HomeScreen() {
         seller_name: row.profiles?.shop_name || row.profiles?.full_name || 'Local Kitchen',
       }));
 
-      setFeedItems(mapped);
+      setFeedItems([...availableLocal, ...mapped]);
       setUsingDemoData(false);
     } catch {
-      setFeedItems(DEMO_FOOD_ITEMS);
+      const localItems = await getLocalMenuItems();
+      setFeedItems([...localItems.filter((i) => i.is_available), ...DEMO_FOOD_ITEMS]);
       setUsingDemoData(true);
     } finally {
       setLoading(false);
@@ -103,37 +108,42 @@ export default function HomeScreen() {
   }, []);
 
   const fetchSellerDashboard = useCallback(async () => {
-    if (!profile?.id) return;
+    const sellerId = profile?.id;
+    if (!sellerId) {
+      setLoading(false);
+      return;
+    }
     try {
-      const [{ data: itemsData }, { data: ordersData }] = await Promise.all([
+      const [{ data: itemsData }, { data: ordersData }, localItems] = await Promise.all([
         supabase
           .from('food_items')
           .select('*')
-          .eq('seller_id', profile.id)
+          .eq('seller_id', sellerId)
           .order('created_at', { ascending: false }),
         supabase
           .from('orders')
           .select('*, profiles!buyer_id(full_name), order_items(id)')
-          .eq('seller_id', profile.id)
+          .eq('seller_id', sellerId)
           .not('status', 'in', '("delivered","cancelled")')
           .order('created_at', { ascending: false })
           .limit(10),
+        getLocalMenuItems(sellerId),
       ]);
 
-      setMyItems(
-        (itemsData ?? []).map((row: any) => ({
-          id: row.id,
-          name: row.name,
-          description: row.description,
-          price: Number(row.price),
-          image_url: row.image_url,
-          category: row.category ?? 'General',
-          is_veg: Boolean(row.is_veg),
-          is_available: Boolean(row.is_available),
-          seller_id: row.seller_id,
-          seller_name: profile.shop_name || profile.full_name || 'My Shop',
-        }))
-      );
+      const dbItems: FoodItemDisplay[] = (itemsData ?? []).map((row: any) => ({
+        id: row.id,
+        name: row.name,
+        description: row.description,
+        price: Number(row.price),
+        image_url: row.image_url,
+        category: row.category ?? 'General',
+        is_veg: Boolean(row.is_veg),
+        is_available: Boolean(row.is_available),
+        seller_id: row.seller_id,
+        seller_name: profile?.shop_name || profile?.full_name || 'My Shop',
+      }));
+
+      setMyItems([...localItems, ...dbItems]);
 
       setIncomingOrders(
         (ordersData ?? []).map((row: any) => ({
@@ -177,6 +187,10 @@ export default function HomeScreen() {
     setMyItems((prev) =>
       prev.map((i) => (i.id === item.id ? { ...i, is_available: nextVal } : i))
     );
+    if (item.id.startsWith('local-')) {
+      await saveLocalMenuItem({ ...item, is_available: nextVal });
+      return;
+    }
     const { error } = await supabase
       .from('food_items')
       .update({ is_available: nextVal })

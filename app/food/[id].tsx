@@ -17,6 +17,7 @@ import { Verandah } from '../../constants/Colors';
 import { supabase } from '../../lib/supabase';
 import { addToCart, clearCart } from '../../lib/cart';
 import { DEMO_FOOD_ITEMS } from '../../lib/demoFood';
+import { getLocalMenuItemById } from '../../lib/demoMenu';
 import VegBadge from '../../components/VegBadge';
 import QuantitySelector from '../../components/QuantitySelector';
 
@@ -74,6 +75,31 @@ export default function FoodDetailScreen() {
 
     (async () => {
       try {
+        if (id.startsWith('local-')) {
+          const localItem = await getLocalMenuItemById(id);
+          if (localItem) {
+            setItem({
+              id: localItem.id,
+              name: localItem.name,
+              description: localItem.description,
+              price: localItem.price,
+              image_url: localItem.image_url,
+              category: localItem.category,
+              is_veg: localItem.is_veg,
+              is_available: localItem.is_available,
+              seller_id: localItem.seller_id,
+              seller: {
+                id: localItem.seller_id,
+                full_name: localItem.seller_name,
+                shop_name: localItem.seller_name,
+                avatar_url: null,
+              },
+            });
+            setLoading(false);
+            return;
+          }
+        }
+
         const { data, error } = await supabase
           .from('food_items')
           .select('*, profiles!seller_id(id, full_name, shop_name, avatar_url)')

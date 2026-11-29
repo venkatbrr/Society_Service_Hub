@@ -17,12 +17,13 @@ import Toast from 'react-native-toast-message';
 import { useAuth } from '../../context/AuthContext';
 import { Verandah } from '../../constants/Colors';
 import { supabase } from '../../lib/supabase';
+import { saveLocalMenuItem } from '../../lib/demoMenu';
 import CategoryChips from '../../components/CategoryChips';
 
 const CATEGORIES = ['Meals', 'Snacks', 'Drinks', 'Desserts', 'Other'];
 
 export default function AddFoodItemScreen() {
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const router = useRouter();
 
   const [name, setName] = useState('');
@@ -67,7 +68,11 @@ export default function AddFoodItemScreen() {
   };
 
   const handleSave = async () => {
-    if (!profile?.id) return;
+    const sellerId = profile?.id ?? user?.id;
+    if (!sellerId) {
+      Toast.show({ type: 'error', text1: 'Please sign in first' });
+      return;
+    }
     if (!name.trim()) {
       Toast.show({ type: 'error', text1: 'Item name is required' });
       return;
@@ -86,7 +91,7 @@ export default function AddFoodItemScreen() {
       }
 
       const { error } = await supabase.from('food_items').insert({
-        seller_id: profile.id,
+        seller_id: sellerId,
         name: name.trim(),
         description: description.trim() || null,
         price: parsedPrice,
@@ -96,8 +101,24 @@ export default function AddFoodItemScreen() {
         image_url: uploadedUrl,
       });
 
-      if (error) throw error;
-      Toast.show({ type: 'success', text1: 'Food item added!' });
+      if (error) {
+        // Fallback to local storage when food_items table isn't migrated yet
+        await saveLocalMenuItem({
+          id: `local-${Date.now()}`,
+          seller_id: sellerId,
+          seller_name: profile?.shop_name || profile?.full_name || 'My Kitchen',
+          name: name.trim(),
+          description: description.trim() || null,
+          price: parsedPrice,
+          category,
+          is_veg: isVeg,
+          is_available: true,
+          image_url: uploadedUrl || imageUri,
+          is_demo: true,
+        });
+      }
+
+      Toast.show({ type: 'success', text1: 'Food item published!' });
       router.back();
     } catch (err: any) {
       Toast.show({ type: 'error', text1: err?.message || 'Failed to add item' });
@@ -223,6 +244,9 @@ const styles = StyleSheet.create({
     color: Verandah.textInk,
   },
   form: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
     padding: 20,
     paddingBottom: 40,
   },

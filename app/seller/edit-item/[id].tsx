@@ -18,6 +18,11 @@ import Toast from 'react-native-toast-message';
 import { useAuth } from '../../../context/AuthContext';
 import { Verandah } from '../../../constants/Colors';
 import { supabase } from '../../../lib/supabase';
+import {
+  deleteLocalMenuItem,
+  getLocalMenuItemById,
+  saveLocalMenuItem,
+} from '../../../lib/demoMenu';
 import CategoryChips from '../../../components/CategoryChips';
 
 const CATEGORIES = ['Meals', 'Snacks', 'Drinks', 'Desserts', 'Other'];
@@ -40,6 +45,19 @@ export default function EditFoodItemScreen() {
     if (!id) return;
     (async () => {
       try {
+        if (id.startsWith('local-')) {
+          const localItem = await getLocalMenuItemById(id);
+          if (localItem) {
+            setName(localItem.name ?? '');
+            setDescription(localItem.description ?? '');
+            setPrice(String(localItem.price ?? ''));
+            setCategory(localItem.category ?? 'Meals');
+            setIsVeg(Boolean(localItem.is_veg));
+            setImageUri(localItem.image_url ?? null);
+          }
+          setLoading(false);
+          return;
+        }
         const { data, error } = await supabase
           .from('food_items')
           .select('*')
@@ -111,8 +129,28 @@ export default function EditFoodItemScreen() {
     setSaving(true);
     try {
       let finalUrl = imageUri;
-      if (imageUri && !imageUri.startsWith('http')) {
+      if (imageUri && !imageUri.startsWith('http') && !id.startsWith('local-')) {
         finalUrl = await uploadImage(imageUri);
+      }
+
+      if (id.startsWith('local-')) {
+        const existing = await getLocalMenuItemById(id);
+        await saveLocalMenuItem({
+          id,
+          seller_id: existing?.seller_id || profile?.id || 'local-seller',
+          seller_name: existing?.seller_name || profile?.shop_name || profile?.full_name || 'My Kitchen',
+          name: name.trim(),
+          description: description.trim() || null,
+          price: parsedPrice,
+          category,
+          is_veg: isVeg,
+          is_available: existing?.is_available ?? true,
+          image_url: finalUrl,
+          is_demo: true,
+        });
+        Toast.show({ type: 'success', text1: 'Changes saved!' });
+        router.back();
+        return;
       }
 
       const { error } = await supabase
@@ -144,6 +182,12 @@ export default function EditFoodItemScreen() {
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
+          if (id && id.startsWith('local-')) {
+            await deleteLocalMenuItem(id);
+            Toast.show({ type: 'success', text1: 'Item deleted' });
+            router.back();
+            return;
+          }
           const { error } = await supabase.from('food_items').delete().eq('id', id);
           if (error) {
             Toast.show({ type: 'error', text1: 'Failed to delete item' });
@@ -287,6 +331,9 @@ const styles = StyleSheet.create({
     color: Verandah.textInk,
   },
   form: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
     padding: 20,
     paddingBottom: 40,
   },
