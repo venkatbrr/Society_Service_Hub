@@ -17,7 +17,7 @@ import { Verandah } from '../../constants/Colors';
 import { supabase } from '../../lib/supabase';
 
 export default function EditProfileScreen() {
-  const { profile, isSeller, refreshProfile } = useAuth();
+  const { profile, user, isSeller, refreshProfile } = useAuth();
   const router = useRouter();
 
   const [fullName, setFullName] = useState(profile?.full_name ?? '');
@@ -28,7 +28,11 @@ export default function EditProfileScreen() {
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
-    if (!profile?.id) return;
+    const userId = profile?.id ?? user?.id;
+    if (!userId) {
+      Toast.show({ type: 'error', text1: 'Please sign in again to edit your profile' });
+      return;
+    }
     if (!fullName.trim()) {
       Toast.show({ type: 'error', text1: 'Full name is required' });
       return;
@@ -46,14 +50,30 @@ export default function EditProfileScreen() {
         updates.shop_description = shopDescription.trim() || null;
       }
 
-      const { error } = await supabase
+      let { error } = await supabase
         .from('profiles')
         .update(updates)
-        .eq('id', profile.id);
+        .eq('id', userId);
 
-      if (error) throw error;
+      // If food-ordering columns aren't migrated yet, save base profile fields
+      if (error) {
+        const baseFallback = await supabase
+          .from('profiles')
+          .update({
+            full_name: fullName.trim(),
+            phone_number: phoneNumber.trim() || null,
+          })
+          .eq('id', userId);
+        if (baseFallback.error) throw baseFallback.error;
+        Toast.show({
+          type: 'info',
+          text1: 'Name & phone saved',
+          text2: 'Push DB migration to also save address & shop details.',
+        });
+      } else {
+        Toast.show({ type: 'success', text1: 'Profile updated' });
+      }
       await refreshProfile();
-      Toast.show({ type: 'success', text1: 'Profile updated' });
       router.back();
     } catch (err: any) {
       Toast.show({ type: 'error', text1: err?.message || 'Failed to update profile' });

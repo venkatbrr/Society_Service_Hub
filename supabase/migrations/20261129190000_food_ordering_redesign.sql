@@ -11,6 +11,11 @@ ALTER TABLE profiles
   ADD COLUMN IF NOT EXISTS shop_image_url text,
   ADD COLUMN IF NOT EXISTS address text;
 
+-- 20260918000000 revoked table-level SELECT on profiles and granted per-column.
+-- Grant SELECT on the newly added columns so authenticated users can read them.
+GRANT SELECT (is_seller, shop_name, shop_description, shop_image_url, address)
+  ON public.profiles TO authenticated, anon;
+
 -- =============================================================================
 -- 2. Create ENUM type for order status
 -- =============================================================================

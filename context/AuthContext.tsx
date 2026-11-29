@@ -30,6 +30,8 @@ type AuthContextType = {
   isLoading: boolean;
   /** Re-fetch the profile row from the database. */
   refreshProfile: () => Promise<void>;
+  /** Toggle seller/buyer mode (persists to DB when migrated, and updates local state). */
+  setSellerMode: (nextIsSeller: boolean) => Promise<void>;
   /** Sign out, reset all state, and redirect to /login on web. */
   signOut: () => Promise<void>;
 };
@@ -45,6 +47,7 @@ const AuthContext = createContext<AuthContextType>({
   isSeller: false,
   isLoading: true,
   refreshProfile: async () => {},
+  setSellerMode: async () => {},
   signOut: async () => {},
 });
 
@@ -71,6 +74,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [sellerOverride, setSellerOverride] = useState<boolean | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   // Keep a ref to the latest session so the AppState listener (which captures
@@ -118,17 +122,34 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
 
     // ---- Fetch existing profile ----
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('profiles')
       .select(PROFILE_COLUMNS)
       .eq('id', userId)
       .maybeSingle();
 
     if (error) {
-      console.error('Error loading profile:', error);
-      // Keep the existing profile (if any) so we don't flash-reset the UI on
-      // transient network errors.
-      return;
+      // Fallback to base columns if food-ordering migration hasn't been pushed yet
+      const fallback = await supabase
+        .from('profiles')
+        .select('id, full_name, avatar_url, phone_number, created_at')
+        .eq('id', userId)
+        .maybeSingle();
+      if (fallback.error) {
+        console.error('Error loading profile:', error);
+        return;
+      }
+      data = fallback.data
+        ? ({
+            ...(fallback.data as any),
+            is_seller: false,
+            shop_name: null,
+            shop_description: null,
+            shop_image_url: null,
+            address: null,
+          } as any)
+        : null;
+      error = null;
     }
 
     let profileData = data as UserProfile | null;
@@ -285,6 +306,21 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     await loadProfile(uid, session);
   };
 
+  /** Toggle seller/buyer mode (updates local state immediately and persists to DB). */
+  const setSellerMode = async (nextIsSeller: boolean) => {
+    setSellerOverride(nextIsSeller);
+    setProfile((prev) => (prev ? { ...prev, is_seller: nextIsSeller } : prev));
+    const uid = profile?.id ?? session?.user?.id ?? user?.id;
+    if (!uid) return;
+    const { error } = await supabase
+      .from('profiles')
+      .update({ is_seller: nextIsSeller })
+      .eq('id', uid);
+    if (!error) {
+      await loadProfile(uid, session);
+    }
+  };
+
   /** Sign out: clear server session, reset state, redirect on web. */
   const signOut = async () => {
     authGenerationRef.current += 1;
@@ -313,9 +349,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         session,
         user,
         profile,
-        isSeller: profile?.is_seller ?? false,
+        isSeller: sellerOverride ?? profile?.is_seller ?? false,
         isLoading,
         refreshProfile,
+        setSellerMode,
         signOut,
       }}
     >

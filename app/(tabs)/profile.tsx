@@ -8,16 +8,17 @@ import {
   Alert,
   Image,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import Toast from 'react-native-toast-message';
 import { useAuth } from '../../context/AuthContext';
 import { Verandah } from '../../constants/Colors';
-import { supabase } from '../../lib/supabase';
 
 export default function ProfileScreen() {
-  const { profile, isSeller, user, signOut, refreshProfile } = useAuth();
+  const { profile, isSeller, user, signOut, setSellerMode } = useAuth();
   const router = useRouter();
   const [toggling, setToggling] = useState(false);
 
@@ -29,23 +30,28 @@ export default function ProfileScreen() {
     .slice(0, 2);
 
   const handleToggle = async (newIsSeller: boolean) => {
-    if (!profile?.id || newIsSeller === isSeller || toggling) return;
+    if (newIsSeller === isSeller || toggling) return;
     setToggling(true);
     try {
-      const { error } = await supabase
-        .from('profiles')
-        .update({ is_seller: newIsSeller })
-        .eq('id', profile.id);
-      if (error) throw error;
-      await refreshProfile();
+      await setSellerMode(newIsSeller);
+      Toast.show({
+        type: 'success',
+        text1: newIsSeller ? 'Switched to Seller mode' : 'Switched to Buyer mode',
+      });
     } catch {
-      Alert.alert('Error', 'Failed to switch mode. Please try again.');
+      Toast.show({ type: 'error', text1: 'Failed to switch mode' });
     } finally {
       setToggling(false);
     }
   };
 
   const handleSignOut = () => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      if (window.confirm('Are you sure you want to sign out?')) {
+        void signOut();
+      }
+      return;
+    }
     Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Sign Out', style: 'destructive', onPress: () => signOut() },
