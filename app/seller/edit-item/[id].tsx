@@ -24,6 +24,7 @@ import {
   saveLocalMenuItem,
 } from '../../../lib/demoMenu';
 import CategoryChips from '../../../components/CategoryChips';
+import DateTimePickerField from '../../../components/DateTimePickerField';
 
 const CATEGORIES = ['Meals', 'Snacks', 'Drinks', 'Desserts', 'Other'];
 
@@ -356,41 +357,21 @@ export default function EditFoodItemScreen() {
           keyboardType="numeric"
         />
 
-        <Text style={styles.label}>Orders Close At (YYYY-MM-DD & HH:mm)</Text>
-        <View style={styles.rowInputs}>
-          <TextInput
-            style={[styles.input, { flex: 1.3 }]}
-            value={cutoffDate}
-            onChangeText={setCutoffDate}
-            placeholder="YYYY-MM-DD"
-            placeholderTextColor={Verandah.textSubtle}
-          />
-          <TextInput
-            style={[styles.input, { flex: 1 }]}
-            value={cutoffTime}
-            onChangeText={setCutoffTime}
-            placeholder="18:00"
-            placeholderTextColor={Verandah.textSubtle}
-          />
-        </View>
+        <DateTimePickerField
+          label="Orders Close At"
+          date={cutoffDate}
+          time={cutoffTime}
+          onChangeDate={setCutoffDate}
+          onChangeTime={setCutoffTime}
+        />
 
-        <Text style={styles.label}>Delivery / Pickup Time (YYYY-MM-DD & HH:mm)</Text>
-        <View style={styles.rowInputs}>
-          <TextInput
-            style={[styles.input, { flex: 1.3 }]}
-            value={deliveryDate}
-            onChangeText={setDeliveryDate}
-            placeholder="YYYY-MM-DD"
-            placeholderTextColor={Verandah.textSubtle}
-          />
-          <TextInput
-            style={[styles.input, { flex: 1 }]}
-            value={deliveryTime}
-            onChangeText={setDeliveryTime}
-            placeholder="20:00"
-            placeholderTextColor={Verandah.textSubtle}
-          />
-        </View>
+        <DateTimePickerField
+          label="Delivery / Pickup Time"
+          date={deliveryDate}
+          time={deliveryTime}
+          onChangeDate={setDeliveryDate}
+          onChangeTime={setDeliveryTime}
+        />
 
         <TouchableOpacity
           style={[styles.submitBtn, saving && { opacity: 0.6 }]}

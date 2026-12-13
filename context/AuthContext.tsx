@@ -1,6 +1,7 @@
 import { Session, User } from '@supabase/supabase-js';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { AppState, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 
 // ---------------------------------------------------------------------------
@@ -66,6 +67,21 @@ export const useAuth = () => useContext(AuthContext);
 const PROFILE_COLUMNS =
   'id, full_name, avatar_url, phone_number, is_seller, shop_name, shop_description, shop_image_url, address, created_at';
 
+const SELLER_MODE_KEY = 'wooru_seller_mode';
+
+function readInitialSellerMode(): boolean | null {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    try {
+      const val = window.localStorage.getItem(SELLER_MODE_KEY);
+      if (val === 'true') return true;
+      if (val === 'false') return false;
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // Provider
 // ---------------------------------------------------------------------------
@@ -74,7 +90,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [sellerOverride, setSellerOverride] = useState<boolean | null>(null);
+  const [sellerOverride, setSellerOverride] = useState<boolean | null>(readInitialSellerMode);
   const [isLoading, setIsLoading] = useState(true);
 
   // Keep a ref to the latest session so the AppState listener (which captures
@@ -241,6 +257,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   // -----------------------------------------------------------------------
 
   useEffect(() => {
+    if (Platform.OS !== 'web') {
+      AsyncStorage.getItem(SELLER_MODE_KEY)
+        .then((val) => {
+          if (val === 'true') setSellerOverride(true);
+          else if (val === 'false') setSellerOverride(false);
+        })
+        .catch(() => { });
+    }
     fetchSession();
 
     // Safety fallback: never let isLoading stick forever on a slow / offline
@@ -267,6 +291,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     } = supabase.auth.onAuthStateChange((event, currentSession) => {
       if (event === 'SIGNED_OUT' || (!currentSession && event !== 'INITIAL_SESSION')) {
         authGenerationRef.current += 1;
+        setSellerOverride(null);
+        void AsyncStorage.removeItem(SELLER_MODE_KEY);
         resetAuthState();
         setIsLoading(false);
         return;
@@ -306,10 +332,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     await loadProfile(uid, session);
   };
 
-  /** Toggle seller/buyer mode (updates local state immediately and persists to DB). */
+  /** Toggle seller/buyer mode (updates local state immediately, persists locally & to DB). */
   const setSellerMode = async (nextIsSeller: boolean) => {
     setSellerOverride(nextIsSeller);
     setProfile((prev) => (prev ? { ...prev, is_seller: nextIsSeller } : prev));
+    try {
+      await AsyncStorage.setItem(SELLER_MODE_KEY, String(nextIsSeller));
+    } catch {
+      // ignore storage errors
+    }
     const uid = profile?.id ?? session?.user?.id ?? user?.id;
     if (!uid) return;
     const { error } = await supabase
@@ -324,6 +355,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   /** Sign out: clear server session, reset state, redirect on web. */
   const signOut = async () => {
     authGenerationRef.current += 1;
+    setSellerOverride(null);
+    try {
+      await AsyncStorage.removeItem(SELLER_MODE_KEY);
+    } catch {
+      // ignore storage errors
+    }
 
     try {
       await supabase.auth.signOut();

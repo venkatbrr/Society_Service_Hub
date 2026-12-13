@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, Image, Switch, Pressable, StyleSheet } from 'react-native';
+import { Image, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Verandah } from '../constants/Colors';
 import VegBadge from './VegBadge';
 

@@ -3,11 +3,11 @@ import {
   Modal,
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
 import { Verandah } from '../constants/Colors';
+import DateTimePickerField from './DateTimePickerField';
 
 interface RepublishModalProps {
   visible: boolean;
@@ -67,41 +67,21 @@ export default function RepublishModal({
             Set closing and delivery times for today&apos;s batch.
           </Text>
 
-          <Text style={styles.label}>Orders Close At (YYYY-MM-DD &amp; HH:mm)</Text>
-          <View style={styles.row}>
-            <TextInput
-              style={[styles.input, { flex: 1.3 }]}
-              value={cutoffDate}
-              onChangeText={setCutoffDate}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor={Verandah.textSubtle}
-            />
-            <TextInput
-              style={[styles.input, { flex: 1 }]}
-              value={cutoffTime}
-              onChangeText={setCutoffTime}
-              placeholder="18:00"
-              placeholderTextColor={Verandah.textSubtle}
-            />
-          </View>
+          <DateTimePickerField
+            label="Orders Close At"
+            date={cutoffDate}
+            time={cutoffTime}
+            onChangeDate={setCutoffDate}
+            onChangeTime={setCutoffTime}
+          />
 
-          <Text style={styles.label}>Delivery / Pickup Time (YYYY-MM-DD &amp; HH:mm)</Text>
-          <View style={styles.row}>
-            <TextInput
-              style={[styles.input, { flex: 1.3 }]}
-              value={deliveryDate}
-              onChangeText={setDeliveryDate}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor={Verandah.textSubtle}
-            />
-            <TextInput
-              style={[styles.input, { flex: 1 }]}
-              value={deliveryTime}
-              onChangeText={setDeliveryTime}
-              placeholder="20:00"
-              placeholderTextColor={Verandah.textSubtle}
-            />
-          </View>
+          <DateTimePickerField
+            label="Delivery / Pickup Time"
+            date={deliveryDate}
+            time={deliveryTime}
+            onChangeDate={setDeliveryDate}
+            onChangeTime={setDeliveryTime}
+          />
 
           <View style={styles.actions}>
             <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
