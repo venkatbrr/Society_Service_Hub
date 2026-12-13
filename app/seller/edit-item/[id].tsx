@@ -8,7 +8,6 @@ import {
   Image,
   StyleSheet,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -25,6 +24,7 @@ import {
 } from '../../../lib/demoMenu';
 import CategoryChips from '../../../components/CategoryChips';
 import DateTimePickerField from '../../../components/DateTimePickerField';
+import { confirmAction } from '../../../lib/confirm';
 
 const CATEGORIES = ['Meals', 'Snacks', 'Drinks', 'Desserts', 'Other'];
 
@@ -236,28 +236,26 @@ export default function EditFoodItemScreen() {
   };
 
   const handleDelete = () => {
-    Alert.alert('Delete Item', 'Are you sure you want to remove this item from your menu?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          if (id && id.startsWith('local-')) {
-            await deleteLocalMenuItem(id);
-            Toast.show({ type: 'success', text1: 'Item deleted' });
-            router.back();
-            return;
-          }
-          const { error } = await supabase.from('food_items').delete().eq('id', id);
-          if (error) {
-            Toast.show({ type: 'error', text1: 'Failed to delete item' });
-          } else {
-            Toast.show({ type: 'success', text1: 'Item deleted' });
-            router.back();
-          }
-        },
+    confirmAction({
+      title: 'Delete Item',
+      message: 'Are you sure you want to remove this item from your menu?',
+      confirmLabel: 'Delete',
+      onConfirm: async () => {
+        if (id && id.startsWith('local-')) {
+          await deleteLocalMenuItem(id);
+          Toast.show({ type: 'success', text1: 'Item deleted' });
+          router.back();
+          return;
+        }
+        const { error } = await supabase.from('food_items').delete().eq('id', id);
+        if (error) {
+          Toast.show({ type: 'error', text1: 'Failed to delete item', text2: error.message });
+        } else {
+          Toast.show({ type: 'success', text1: 'Item deleted' });
+          router.back();
+        }
       },
-    ]);
+    });
   };
 
   if (loading) {
