@@ -22,7 +22,7 @@ import { supabase } from '../../lib/supabase';
 import { shareMenuToWhatsApp } from '../../lib/whatsappShare';
 
 export default function SellerMenuScreen() {
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const router = useRouter();
 
   const [items, setItems] = useState<any[]>([]);
@@ -31,7 +31,8 @@ export default function SellerMenuScreen() {
   const [republishTarget, setRepublishTarget] = useState<any | null>(null);
 
   const fetchMenu = useCallback(async () => {
-    if (!profile?.id) {
+    const sellerId = profile?.id ?? user?.id;
+    if (!sellerId) {
       setLoading(false);
       return;
     }
@@ -40,9 +41,9 @@ export default function SellerMenuScreen() {
         supabase
           .from('food_items')
           .select('*')
-          .eq('seller_id', profile.id)
+          .eq('seller_id', sellerId)
           .order('created_at', { ascending: false }),
-        getLocalMenuItems(profile.id),
+        getLocalMenuItems(sellerId),
       ]);
 
       const dbItems = (data ?? []).map((row: any) => ({

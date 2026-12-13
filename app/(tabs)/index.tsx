@@ -41,7 +41,7 @@ type SellerOrderItem = {
 };
 
 export default function HomeScreen() {
-  const { profile, isSeller } = useAuth();
+  const { profile, user, isSeller } = useAuth();
   const router = useRouter();
   const { width } = useWindowDimensions();
 
@@ -115,7 +115,7 @@ export default function HomeScreen() {
   }, []);
 
   const fetchSellerDashboard = useCallback(async () => {
-    const sellerId = profile?.id;
+    const sellerId = profile?.id ?? user?.id;
     if (!sellerId) {
       setLoading(false);
       return;
@@ -171,7 +171,7 @@ export default function HomeScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [profile?.id, profile?.shop_name, profile?.full_name]);
+  }, [profile?.id, user?.id, profile?.shop_name, profile?.full_name]);
 
   useFocusEffect(
     useCallback(() => {
