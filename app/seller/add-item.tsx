@@ -17,6 +17,7 @@ import Toast from 'react-native-toast-message';
 import { useAuth } from '../../context/AuthContext';
 import { Verandah } from '../../constants/Colors';
 import { supabase } from '../../lib/supabase';
+import { uploadFoodImage } from '../../lib/uploadFoodImage';
 import CategoryChips from '../../components/CategoryChips';
 import DateTimePickerField from '../../components/DateTimePickerField';
 
@@ -76,23 +77,6 @@ export default function AddFoodItemScreen() {
     }
   };
 
-  const uploadImage = async (uri: string): Promise<string | null> => {
-    if (!profile?.id) return null;
-    try {
-      const response = await fetch(uri);
-      const blob = await response.blob();
-      const filePath = `${profile.id}/${Date.now()}.jpg`;
-      const { error } = await supabase.storage
-        .from('food-images')
-        .upload(filePath, blob, { contentType: 'image/jpeg' });
-      if (error) return null;
-      const { data } = supabase.storage.from('food-images').getPublicUrl(filePath);
-      return data.publicUrl;
-    } catch {
-      return null;
-    }
-  };
-
   const handleSave = async () => {
     const sellerId = profile?.id ?? user?.id;
     if (!sellerId) {
@@ -113,7 +97,7 @@ export default function AddFoodItemScreen() {
     try {
       let uploadedUrl: string | null = null;
       if (imageUri) {
-        uploadedUrl = await uploadImage(imageUri);
+        uploadedUrl = await uploadFoodImage(imageUri, sellerId);
       }
 
       const parsedLimit = orderLimit.trim() ? parseInt(orderLimit.trim(), 10) : null;

@@ -17,6 +17,7 @@ import Toast from 'react-native-toast-message';
 import { useAuth } from '../../../context/AuthContext';
 import { Verandah } from '../../../constants/Colors';
 import { supabase } from '../../../lib/supabase';
+import { uploadFoodImage } from '../../../lib/uploadFoodImage';
 import {
   deleteLocalMenuItem,
   getLocalMenuItemById,
@@ -48,7 +49,7 @@ function combineDateTime(dateStr: string, timeStr: string): string | null {
 
 export default function EditFoodItemScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const router = useRouter();
 
   const [name, setName] = useState('');
@@ -139,26 +140,6 @@ export default function EditFoodItemScreen() {
     }
   };
 
-  const uploadImage = async (uri: string): Promise<string | null> => {
-    if (!profile?.id) return null;
-    if (uri.startsWith('http://') || uri.startsWith('https://')) {
-      return uri;
-    }
-    try {
-      const response = await fetch(uri);
-      const blob = await response.blob();
-      const filePath = `${profile.id}/${Date.now()}.jpg`;
-      const { error } = await supabase.storage
-        .from('food-images')
-        .upload(filePath, blob, { contentType: 'image/jpeg' });
-      if (error) return null;
-      const { data } = supabase.storage.from('food-images').getPublicUrl(filePath);
-      return data.publicUrl;
-    } catch {
-      return null;
-    }
-  };
-
   const handleSave = async () => {
     if (!id) return;
     if (!name.trim()) {
@@ -175,7 +156,7 @@ export default function EditFoodItemScreen() {
     try {
       let finalUrl = imageUri;
       if (imageUri && !imageUri.startsWith('http') && !id.startsWith('local-')) {
-        finalUrl = await uploadImage(imageUri);
+        finalUrl = await uploadFoodImage(imageUri, profile?.id ?? user?.id);
       }
 
       const parsedLimit = orderLimit.trim() ? parseInt(orderLimit.trim(), 10) : null;
