@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 import EmptyState from '../../components/EmptyState';
 import MenuItemRow from '../../components/MenuItemRow';
+import PullToRefresh from '../../components/PullToRefresh';
 import RepublishModal from '../../components/RepublishModal';
 import { Verandah } from '../../constants/Colors';
 import { useAuth } from '../../context/AuthContext';
@@ -148,35 +149,43 @@ export default function SellerMenuScreen() {
           <ActivityIndicator size="large" color={Verandah.accent} />
         </View>
       ) : (
-        <FlatList
-          data={items}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.list}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => {
-                setRefreshing(true);
-                fetchMenu();
-              }}
-            />
-          }
-          renderItem={({ item }) => (
-            <MenuItemRow
-              item={item}
-              onEdit={() => router.push(`/seller/edit-item/${item.id}`)}
-              onToggleAvailability={() => handleToggle(item)}
-              onRepublish={() => setRepublishTarget(item)}
-            />
-          )}
-          ListEmptyComponent={
-            <EmptyState
-              icon="🍽️"
-              title="No items yet"
-              subtitle="Add your first food item to start taking orders!"
-            />
-          }
-        />
+        <PullToRefresh
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            fetchMenu();
+          }}
+        >
+          <FlatList
+            data={items}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.list}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => {
+                  setRefreshing(true);
+                  fetchMenu();
+                }}
+              />
+            }
+            renderItem={({ item }) => (
+              <MenuItemRow
+                item={item}
+                onEdit={() => router.push(`/seller/edit-item/${item.id}`)}
+                onToggleAvailability={() => handleToggle(item)}
+                onRepublish={() => setRepublishTarget(item)}
+              />
+            )}
+            ListEmptyComponent={
+              <EmptyState
+                icon="🍽️"
+                title="No items yet"
+                subtitle="Add your first food item to start taking orders!"
+              />
+            }
+          />
+        </PullToRefresh>
       )}
 
       <TouchableOpacity

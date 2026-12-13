@@ -17,7 +17,6 @@ import Toast from 'react-native-toast-message';
 import { useAuth } from '../../context/AuthContext';
 import { Verandah } from '../../constants/Colors';
 import { supabase } from '../../lib/supabase';
-import { saveLocalMenuItem } from '../../lib/demoMenu';
 import CategoryChips from '../../components/CategoryChips';
 import DateTimePickerField from '../../components/DateTimePickerField';
 
@@ -142,23 +141,13 @@ export default function AddFoodItemScreen() {
       });
 
       if (error) {
-        // Fallback to local storage when food_items table isn't migrated yet
-        await saveLocalMenuItem({
-          id: `local-${Date.now()}`,
-          seller_id: sellerId,
-          seller_name: profile?.shop_name || profile?.full_name || 'My Kitchen',
-          name: name.trim(),
-          description: description.trim() || null,
-          price: parsedPrice,
-          category,
-          is_veg: isVeg,
-          is_available: true,
-          order_limit: parsedLimit,
-          cutoff_at: cutoffAt,
-          delivery_at: deliveryAt,
-          image_url: uploadedUrl || imageUri,
-          is_demo: true,
+        console.error('Failed to publish food item:', error);
+        Toast.show({
+          type: 'error',
+          text1: 'Could not publish item',
+          text2: error.message || 'Check your connection and Supabase key',
         });
+        return;
       }
 
       Toast.show({ type: 'success', text1: 'Food item published!' });

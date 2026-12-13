@@ -17,6 +17,7 @@ import { supabase } from '../../lib/supabase';
 import { getDemoOrders } from '../../lib/demoOrders';
 import OrderCard from '../../components/OrderCard';
 import EmptyState from '../../components/EmptyState';
+import PullToRefresh from '../../components/PullToRefresh';
 
 export default function OrdersListScreen() {
   const { profile, user } = useAuth();
@@ -93,7 +94,14 @@ export default function OrdersListScreen() {
           <ActivityIndicator size="large" color={Verandah.accent} />
         </View>
       ) : (
-        <FlatList
+        <PullToRefresh
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            fetchOrders();
+          }}
+        >
+          <FlatList
           data={orders}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
@@ -120,6 +128,7 @@ export default function OrdersListScreen() {
             />
           }
         />
+        </PullToRefresh>
       )}
     </SafeAreaView>
   );

@@ -17,8 +17,10 @@ import { Verandah } from '../../constants/Colors';
 import { supabase } from '../../lib/supabase';
 import { addToCart, clearCart } from '../../lib/cart';
 import { DEMO_FOOD_ITEMS } from '../../lib/demoFood';
-import { getLocalMenuItemById } from '../../lib/demoMenu';
+import { getLocalMenuItemById, deleteLocalMenuItem } from '../../lib/demoMenu';
 import { shareDishToWhatsApp } from '../../lib/whatsappShare';
+import { confirmAction } from '../../lib/confirm';
+import { useAuth } from '../../context/AuthContext';
 import VegBadge from '../../components/VegBadge';
 import QuantitySelector from '../../components/QuantitySelector';
 
@@ -46,6 +48,8 @@ type FoodDetail = {
 export default function FoodDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const { profile, user } = useAuth();
+  const currentUserId = profile?.id ?? user?.id;
 
   const [item, setItem] = useState<FoodDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -232,6 +236,38 @@ export default function FoodDetailScreen() {
           >
             <Ionicons name="logo-whatsapp" size={20} color="#25D366" />
           </TouchableOpacity>
+          {currentUserId && (item.seller_id === currentUserId || item.id.startsWith('local-')) && (
+            <TouchableOpacity
+              style={[styles.shareFloat, { right: 62, backgroundColor: '#FEE2E2' }]}
+              onPress={() =>
+                confirmAction({
+                  title: 'Delete Item',
+                  message: `Remove "${item.name}"?`,
+                  confirmLabel: 'Delete',
+                  onConfirm: async () => {
+                    if (item.id.startsWith('local-')) {
+                      await deleteLocalMenuItem(item.id);
+                      Toast.show({ type: 'success', text1: 'Item deleted' });
+                      router.back();
+                      return;
+                    }
+                    const { error } = await supabase
+                      .from('food_items')
+                      .delete()
+                      .eq('id', item.id);
+                    if (error) {
+                      Toast.show({ type: 'error', text1: 'Could not delete item', text2: error.message });
+                      return;
+                    }
+                    Toast.show({ type: 'success', text1: 'Item deleted' });
+                    router.back();
+                  },
+                })
+              }
+            >
+              <Ionicons name="trash-outline" size={20} color="#DC2626" />
+            </TouchableOpacity>
+          )}
         </View>
 
         <View style={styles.body}>

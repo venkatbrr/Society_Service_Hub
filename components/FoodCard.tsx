@@ -29,10 +29,11 @@ function formatShortTime(iso?: string | null): string | null {
 interface FoodCardProps {
   item: FoodItem;
   onPress: () => void;
+  onDelete?: () => void;
   style?: any;
 }
 
-export default function FoodCard({ item, onPress, style }: FoodCardProps) {
+export default function FoodCard({ item, onPress, onDelete, style }: FoodCardProps) {
   return (
     <Pressable
       style={({ pressed }) => [
@@ -91,8 +92,23 @@ export default function FoodCard({ item, onPress, style }: FoodCardProps) {
             </Text>
           </View>
 
-          <View style={styles.priceBadge}>
-            <Text style={styles.price}>₹{item.price}</Text>
+          <View style={styles.footerActions}>
+            {onDelete ? (
+              <Pressable
+                style={styles.deleteBtn}
+                onPress={(e) => {
+                  e.stopPropagation?.();
+                  onDelete();
+                }}
+                hitSlop={8}
+                accessibilityLabel={`Delete ${item.name}`}
+              >
+                <Ionicons name="trash-outline" size={16} color="#DC2626" />
+              </Pressable>
+            ) : null}
+            <View style={styles.priceBadge}>
+              <Text style={styles.price}>₹{item.price}</Text>
+            </View>
           </View>
         </View>
       </View>
@@ -212,6 +228,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 10,
+  },
+  footerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  deleteBtn: {
+    padding: 6,
+    borderRadius: 8,
+    backgroundColor: '#FEE2E2',
   },
   price: {
     fontFamily: 'PlusJakartaSans-Bold',

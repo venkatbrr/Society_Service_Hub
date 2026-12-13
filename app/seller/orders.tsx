@@ -16,6 +16,7 @@ import { Verandah } from '../../constants/Colors';
 import { supabase } from '../../lib/supabase';
 import OrderCard from '../../components/OrderCard';
 import EmptyState from '../../components/EmptyState';
+import PullToRefresh from '../../components/PullToRefresh';
 
 type FilterTab = 'Active' | 'Completed' | 'All';
 
@@ -106,7 +107,14 @@ export default function SellerOrdersScreen() {
           <ActivityIndicator size="large" color={Verandah.accent} />
         </View>
       ) : (
-        <FlatList
+        <PullToRefresh
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            fetchOrders();
+          }}
+        >
+          <FlatList
           data={filteredOrders}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
@@ -134,6 +142,7 @@ export default function SellerOrdersScreen() {
             />
           }
         />
+        </PullToRefresh>
       )}
     </SafeAreaView>
   );

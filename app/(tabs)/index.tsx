@@ -20,7 +20,8 @@ import { Verandah } from '../../constants/Colors';
 import { supabase } from '../../lib/supabase';
 import { getCart } from '../../lib/cart';
 import { DEMO_FOOD_ITEMS, FoodItemDisplay } from '../../lib/demoFood';
-import { getLocalMenuItems, saveLocalMenuItem } from '../../lib/demoMenu';
+import { getLocalMenuItems, saveLocalMenuItem, deleteLocalMenuItem } from '../../lib/demoMenu';
+import { confirmAction } from '../../lib/confirm';
 import { shareMenuToWhatsApp } from '../../lib/whatsappShare';
 import FoodCard from '../../components/FoodCard';
 import CategoryChips from '../../components/CategoryChips';
@@ -28,6 +29,7 @@ import MenuItemRow from '../../components/MenuItemRow';
 import OrderCard from '../../components/OrderCard';
 import EmptyState from '../../components/EmptyState';
 import RepublishModal from '../../components/RepublishModal';
+import PullToRefresh from '../../components/PullToRefresh';
 
 const CATEGORIES = ['All', 'Meals', 'Snacks', 'Drinks', 'Desserts', 'Other'];
 
@@ -273,6 +275,32 @@ export default function HomeScreen() {
     );
   }
 
+  const handleDeleteBuyerItem = (item: FoodItemDisplay) => {
+    confirmAction({
+      title: 'Delete Item',
+      message: `Remove "${item.name}" from your menu?`,
+      confirmLabel: 'Delete',
+      onConfirm: async () => {
+        if (item.id.startsWith('local-')) {
+          await deleteLocalMenuItem(item.id);
+          setFeedItems((prev) => prev.filter((i) => i.id !== item.id));
+          Toast.show({ type: 'success', text1: 'Item deleted' });
+          return;
+        }
+        const { error } = await supabase
+          .from('food_items')
+          .delete()
+          .eq('id', item.id);
+        if (error) {
+          Toast.show({ type: 'error', text1: 'Could not delete item', text2: error.message });
+          return;
+        }
+        setFeedItems((prev) => prev.filter((i) => i.id !== item.id));
+        Toast.show({ type: 'success', text1: 'Item deleted' });
+      },
+    });
+  };
+
   // =========================================================================
   // SELLER MODE
   // =========================================================================
@@ -280,10 +308,11 @@ export default function HomeScreen() {
     const activeCount = myItems.filter((i) => i.is_available).length;
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
-        <ScrollView
-          contentContainerStyle={styles.scrollOuter}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        >
+        <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
+          <ScrollView
+            contentContainerStyle={styles.scrollOuter}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          >
           <View style={styles.innerContainer}>
             <View style={styles.headerRow}>
               <View>
@@ -383,6 +412,7 @@ export default function HomeScreen() {
             )}
           </View>
         </ScrollView>
+        </PullToRefresh>
         <RepublishModal
           visible={!!republishTarget}
           itemName={republishTarget?.name ?? ''}
@@ -437,10 +467,11 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      <ScrollView
-        contentContainerStyle={styles.scrollOuter}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      >
+      <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
+        <ScrollView
+          contentContainerStyle={styles.scrollOuter}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        >
         <View style={styles.innerContainer}>
           {/* Editorial Hero Banner */}
           <View style={styles.heroCard}>
@@ -528,6 +559,12 @@ export default function HomeScreen() {
                   <FoodCard
                     item={item}
                     onPress={() => router.push(`/food/${item.id}`)}
+                    onDelete={
+                      (profile?.id ?? user?.id) &&
+                      (item.seller_id === (profile?.id ?? user?.id) || item.id.startsWith('local-'))
+                        ? () => handleDeleteBuyerItem(item)
+                        : undefined
+                    }
                   />
                 </View>
               ))}
@@ -535,6 +572,7 @@ export default function HomeScreen() {
           )}
         </View>
       </ScrollView>
+      </PullToRefresh>
     </SafeAreaView>
   );
 }
